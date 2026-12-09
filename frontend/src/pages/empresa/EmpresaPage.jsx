@@ -5,7 +5,6 @@ import AcreditarRepresentanteForm from '../../components/empresa/AcreditarRepres
 import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
-import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import { consultarRuc } from '../../services/ruc.js'
 import { consultarDni } from '../../services/dni.js'
@@ -18,6 +17,7 @@ import '../identidad/identidad.css'
 // con la fuente de consulta; sin representante comprobado no se origina (CA-08).
 export default function EmpresaPage() {
   const [consultando, setConsultando] = useState(false)
+  const [confirmandoEmpresa, setConfirmandoEmpresa] = useState(false)
   const [resultado, setResultado] = useState(null)
   const [paso, setPaso] = useState('empresa')
   const [revisionElegibilidad, setRevisionElegibilidad] = useState(0)
@@ -26,6 +26,59 @@ export default function EmpresaPage() {
   const [identidadRepresentante, setIdentidadRepresentante] = useState(null)
   const [consultandoIdentidadRepresentante, setConsultandoIdentidadRepresentante] = useState(false)
   const [errorRepresentante, setErrorRepresentante] = useState('')
+
+  async function consultarRepresentanteProveedor(ruc) {
+    if (!ruc.startsWith('20')) return null
+    setConsultandoRepresentante(true)
+    const consultaRepresentante = await consultarRepresentanteLegal(ruc)
+    setConsultandoRepresentante(false)
+    if (consultaRepresentante?.ok) {
+      setRepresentanteConsultado(consultaRepresentante.data)
+      return consultaRepresentante.data
+    }
+    if (consultaRepresentante && !consultaRepresentante.ok) {
+      setErrorRepresentante(consultaRepresentante.error.message || 'No se encontró al representante legal.')
+    }
+    return null
+  }
+
+  async function cargarRepresentante(respuesta, ruc, representanteInicial = null) {
+    let representante = representanteInicial ?? await consultarRepresentanteProveedor(ruc)
+
+    const dniRepresentante = representante?.dni
+      || respuesta.data?.representanteDni
+      || respuesta.data?.representanteDniSugerido
+    if (!dniRepresentante) return
+
+    if (!representante) {
+      representante = {
+        dni: dniRepresentante,
+        nombres: null,
+        cargo: respuesta.data?.representanteRol,
+        proveedor: 'APISPERU',
+      }
+      setRepresentanteConsultado(representante)
+    }
+    setResultado((actual) => actual?.ok
+      ? {
+          ...actual,
+          data: {
+            ...actual.data,
+            representanteDni: dniRepresentante,
+            representanteRol: representante.cargo || actual.data.representanteRol,
+            representanteEstado: actual.data.representanteEstado === 'ACREDITADO'
+              ? 'ACREDITADO'
+              : actual.data.representanteEstado === 'VINCULADO'
+                ? 'VINCULADO'
+                : 'REPRESENTANTE_NO_VALIDADO',
+          },
+        }
+      : actual)
+    setConsultandoIdentidadRepresentante(true)
+    const identidad = await consultarDni(dniRepresentante)
+    if (identidad.ok) setIdentidadRepresentante(identidad.data)
+    setConsultandoIdentidadRepresentante(false)
+  }
 
   async function manejarConsulta(ruc) {
     setConsultando(true)
@@ -38,14 +91,8 @@ export default function EmpresaPage() {
       const respuesta = await consultarRuc(ruc)
       setResultado(respuesta)
       if (respuesta.ok) {
-        const dniRepresentante = respuesta.data?.representanteDni || respuesta.data?.representanteDniSugerido
-        if (dniRepresentante) {
-          setConsultandoIdentidadRepresentante(true)
-          const identidad = await consultarDni(dniRepresentante)
-          if (identidad.ok) setIdentidadRepresentante(identidad.data)
-          setConsultandoIdentidadRepresentante(false)
-        }
-        setPaso(respuesta.data?.representanteEstado === 'ACREDITADO' ? 'elegibilidad' : 'representacion')
+        await consultarRepresentanteProveedor(ruc)
+        setPaso('confirmacion')
       }
     } catch {
       setResultado({
@@ -57,22 +104,24 @@ export default function EmpresaPage() {
     }
   }
 
-  async function manejarConsultaRepresentante() {
-    if (!resultado?.ok) return
-    setConsultandoRepresentante(true)
+  async function confirmarEmpresa() {
+    const ruc = resultado?.data?.numeroRuc
+    if (!ruc) return
+    setConfirmandoEmpresa(true)
     setErrorRepresentante('')
-    setRepresentanteConsultado(null)
-    const respuesta = await consultarRepresentanteLegal(resultado.data.numeroRuc)
-    if (respuesta.ok) {
-      setRepresentanteConsultado(respuesta.data)
-      setConsultandoIdentidadRepresentante(true)
-      const identidad = await consultarDni(respuesta.data.dni)
-      if (identidad.ok) setIdentidadRepresentante(identidad.data)
-      setConsultandoIdentidadRepresentante(false)
-    } else {
-      setErrorRepresentante(respuesta.error.message || 'No se encontró al representante legal.')
+    try {
+      const respuesta = await consultarRuc(ruc, '', { confirmar: true })
+      setResultado(respuesta)
+      if (respuesta.ok) {
+        await cargarRepresentante(respuesta, ruc, representanteConsultado)
+        setPaso(respuesta.data?.representanteEstado === 'ACREDITADO' ? 'elegibilidad' : 'representacion')
+      }
+    } catch {
+      setResultado({ ok: false, error: { code: 'FALLO_RED', message: 'No se pudo confirmar la ficha de empresa.' } })
+      setPaso('empresa')
+    } finally {
+      setConfirmandoEmpresa(false)
     }
-    setConsultandoRepresentante(false)
   }
 
   function manejarRepresentanteAcreditado(representante) {
@@ -117,7 +166,7 @@ export default function EmpresaPage() {
         </p>
       </header>
 
-      <FlujoCredito tipo="EMPRESA" pasoActual={paso === 'empresa' ? 0 : paso === 'representacion' ? 1 : paso === 'elegibilidad' ? 2 : 3} />
+      <FlujoCredito tipo="EMPRESA" pasoActual={paso === 'empresa' || paso === 'confirmacion' ? 0 : paso === 'representacion' ? 1 : paso === 'elegibilidad' ? 2 : 3} />
 
       {paso === 'empresa' && (
         <>
@@ -126,38 +175,49 @@ export default function EmpresaPage() {
         </>
       )}
 
+      {paso === 'confirmacion' && resultado?.ok && (
+        <>
+          <div className="flujo-pagina-acciones">
+            <Boton type="button" variante="secundario" onClick={() => { setResultado(null); setPaso('empresa') }}>
+              Volver a consulta
+            </Boton>
+          </div>
+          <ResultadoEmpresa
+            resultado={resultado}
+            representanteConsultado={representanteConsultado}
+            consultandoRepresentante={consultandoRepresentante}
+            errorRepresentante={errorRepresentante}
+            onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }}
+          />
+          <Tarjeta titulo="Confirmar datos de la empresa">
+            <p className="nota">
+              Revisa la información devuelta por la fuente autorizada. La ficha global se registrará
+              únicamente después de confirmar estos datos.
+            </p>
+            <div className="flujo-pagina-acciones">
+              <Boton type="button" variante="secundario" onClick={() => { setResultado(null); setPaso('empresa') }}>
+                Cancelar
+              </Boton>
+              <Boton type="button" cargando={confirmandoEmpresa} onClick={confirmarEmpresa}>
+                {confirmandoEmpresa ? 'Confirmando…' : 'Confirmar datos y continuar'}
+              </Boton>
+            </div>
+          </Tarjeta>
+        </>
+      )}
+
       {paso === 'representacion' && resultado?.ok && (
         <>
           <div className="flujo-pagina-acciones"><Boton type="button" variante="secundario" onClick={() => setPaso('empresa')}>Volver a empresa</Boton></div>
-          <ResultadoEmpresa resultado={resultado} representanteConsultado={representanteConsultado} identidadRepresentante={identidadRepresentante} consultandoIdentidadRepresentante={consultandoIdentidadRepresentante} onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }} />
-          {resultado.data.numeroRuc.startsWith('20') && (
-        <Tarjeta titulo="Representante legal (consulta opcional)">
-          <p className="nota">
-            Esta consulta es independiente de APISPERU y solo sugiere datos para facilitar la validación.
-          </p>
-          <Boton
-            type="button"
-            variante="secundario"
-            cargando={consultandoRepresentante}
-            onClick={manejarConsultaRepresentante}
-          >
-            {consultandoRepresentante ? 'Buscando representante…' : 'Buscar representante legal'}
-          </Boton>
-          {errorRepresentante && <Alerta tipo="error">{errorRepresentante}</Alerta>}
-          {representanteConsultado && (
-            <div className="discrepancia">
-              <p><strong>Representante:</strong> {representanteConsultado.nombres || 'Nombre no informado'}</p>
-              <p><strong>DNI:</strong> {representanteConsultado.dni}</p>
-              {representanteConsultado.cargo && <p><strong>Cargo:</strong> {representanteConsultado.cargo}</p>}
-              {representanteConsultado.fechaNombramiento && (
-                <p><strong>Fecha de nombramiento:</strong> {representanteConsultado.fechaNombramiento}</p>
-              )}
-              {representanteConsultado.estadoCargo && <p><strong>Estado del cargo:</strong> {representanteConsultado.estadoCargo}</p>}
-              <p className="nota">Dato informativo de JSON.pe. Valide el DNI y compruebe las facultades antes de acreditar la representación.</p>
-            </div>
-          )}
-        </Tarjeta>
-          )}
+          <ResultadoEmpresa
+            resultado={resultado}
+            representanteConsultado={representanteConsultado}
+            identidadRepresentante={identidadRepresentante}
+            consultandoRepresentante={consultandoRepresentante}
+            consultandoIdentidadRepresentante={consultandoIdentidadRepresentante}
+            errorRepresentante={errorRepresentante}
+            onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }}
+          />
 
           {resultado.data?.prestatarioId && resultado.data.representanteEstado !== 'ACREDITADO' && (
         <AcreditarRepresentanteForm
@@ -174,7 +234,15 @@ export default function EmpresaPage() {
       {paso === 'elegibilidad' && resultado?.ok && resultado.data?.prestatarioId && (
         <>
         <div className="flujo-pagina-acciones"><Boton type="button" variante="secundario" onClick={() => setPaso('representacion')}>Volver a representación</Boton></div>
-        <ResultadoEmpresa resultado={resultado} representanteConsultado={representanteConsultado} identidadRepresentante={identidadRepresentante} consultandoIdentidadRepresentante={consultandoIdentidadRepresentante} onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }} />
+        <ResultadoEmpresa
+          resultado={resultado}
+          representanteConsultado={representanteConsultado}
+          identidadRepresentante={identidadRepresentante}
+          consultandoRepresentante={consultandoRepresentante}
+          consultandoIdentidadRepresentante={consultandoIdentidadRepresentante}
+          errorRepresentante={errorRepresentante}
+          onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }}
+        />
         <TarjetaElegibilidad
           key={revisionElegibilidad}
           prestatarioId={resultado.data.prestatarioId}
