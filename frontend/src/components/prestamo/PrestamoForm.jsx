@@ -5,6 +5,7 @@ import Alerta from '../ui/Alerta.jsx'
 import Dialogo from '../ui/Dialogo.jsx'
 import VistaCronograma from './VistaCronograma.jsx'
 import { previewCronograma, originarPrestamo } from '../../services/prestamos.js'
+import { consultarElegibilidad } from '../../services/elegibilidad.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { hoyLocal } from '../../utils/dinero.js'
@@ -34,6 +35,20 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const [cargandoPreview, setCargandoPreview] = useState(false)
   const [cargandoConfirmacion, setCargandoConfirmacion] = useState(false)
   const [dialogo, setDialogo] = useState(null)
+  const [datosRepresentacion, setDatosRepresentacion] = useState(null)
+  const [representanteId, setRepresentanteId] = useState('')
+  const [errorRepresentacion, setErrorRepresentacion] = useState('')
+
+  useEffect(() => {
+    let vigente = true
+    consultarElegibilidad(prestatarioId).then((res) => {
+      if (!vigente) return
+      if (!res.ok) { setErrorRepresentacion('No se pudieron consultar los representantes.'); return }
+      setDatosRepresentacion(res.data)
+      if (res.data.representantes?.length === 1) setRepresentanteId(res.data.representantes[0].persona_id)
+    })
+    return () => { vigente = false }
+  }, [prestatarioId])
 
   // Catálogo de sedes ACTIVAS solo para ADMIN (patrón Usuarios.jsx).
   useEffect(() => {
@@ -82,6 +97,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     if (esAdmin && !sucursalId) {
       nuevos.sucursal = 'Seleccione la sucursal de origen del préstamo.'
     }
+    if (!datosRepresentacion) nuevos.representante = errorRepresentacion || 'Esperando la consulta del prestatario.'
+    else if (datosRepresentacion.tipo === 'EMPRESA' && !representanteId) nuevos.representante = 'Seleccione un representante acreditado y con DNI revisado hoy.'
 
     setErrores(nuevos)
     return Object.keys(nuevos).length === 0
@@ -112,6 +129,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     try {
       const respuesta = await originarPrestamo({
         prestatarioId,
+        representanteId: representanteId || undefined,
         monto: Number(monto),
         plazoMeses: Number(plazo),
         fechaOriginacion: fecha,
@@ -254,6 +272,16 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
               )}
             </div>
           )}
+
+          {datosRepresentacion?.tipo === 'EMPRESA' && <div className="campo">
+            <label htmlFor="representante">Representante que realiza el préstamo</label>
+            <select id="representante" value={representanteId} onChange={(e) => setRepresentanteId(e.target.value)} disabled={bloqueado}>
+              <option value="">Seleccione un representante…</option>
+              {(datosRepresentacion.representantes ?? []).map((r) => <option key={r.persona_id} value={r.persona_id}>{r.nombre} · DNI {r.dni}</option>)}
+            </select>
+            <small>La deuda corresponde al prestatario; se registra quién actúa en esta operación.</small>
+          </div>}
+          {(errores.representante || errorRepresentacion) && <Alerta tipo="error">{errores.representante || errorRepresentacion}</Alerta>}
 
           <div className="prestamo-tea">
             <span>Tasa de interés anual (TEA)</span>

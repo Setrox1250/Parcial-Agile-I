@@ -22,6 +22,8 @@ VALUES
     ('10000000-0000-4000-8000-000000000006', 'PERSONA_NATURAL', 'NUEVO'),
     ('10000000-0000-4000-8000-000000000007', 'PERSONA_NATURAL', 'NUEVO'),
     ('10000000-0000-4000-8000-000000000008', 'PERSONA_NATURAL', 'NUEVO'),
+    ('10000000-0000-4000-8000-000000000011', 'PERSONA_NATURAL', 'NUEVO'),
+    ('10000000-0000-4000-8000-000000000012', 'PERSONA_NATURAL', 'NUEVO'),
     ('10000000-0000-4000-8000-000000000009', 'EMPRESA', 'NUEVO'),
     ('10000000-0000-4000-8000-000000000010', 'EMPRESA', 'NUEVO')
 ON CONFLICT (id) DO NOTHING;
@@ -38,7 +40,9 @@ VALUES
     ('10000000-0000-4000-8000-000000000005', '99000005', 'Elena Paola', 'Castro', 'León', DATE '1991-09-21', now()),
     ('10000000-0000-4000-8000-000000000006', '99000006', 'Fabián José', 'Mendoza', 'Ruiz', DATE '1983-06-09', now()),
     ('10000000-0000-4000-8000-000000000007', '99000007', 'Gabriela Noemí', 'Paredes', 'Soto', DATE '1994-01-15', now()),
-    ('10000000-0000-4000-8000-000000000008', '99000008', 'Hugo Daniel', 'Quispe', 'Lara', DATE '1989-12-08', now())
+    ('10000000-0000-4000-8000-000000000008', '99000008', 'Hugo Daniel', 'Quispe', 'Lara', DATE '1989-12-08', now()),
+    ('10000000-0000-4000-8000-000000000011', '99000011', 'Irene Valeria', 'Núñez', 'Poma', DATE '1993-03-27', now()),
+    ('10000000-0000-4000-8000-000000000012', '99000012', 'Jorge Luis', 'Cárdenas', 'Rojas', DATE '1987-08-14', now())
 ON CONFLICT (prestatario_id) DO NOTHING;
 
 INSERT INTO public.empresas (
@@ -101,7 +105,11 @@ BEGIN
             ('20000000-0000-4000-8000-000000000005'::uuid, '10000000-0000-4000-8000-000000000005'::uuid, 'PIU', 3200::numeric, 12, 'ACTIVO', DATE '2025-01-19', 3200::numeric, 0::numeric),
             ('20000000-0000-4000-8000-000000000006'::uuid, '10000000-0000-4000-8000-000000000006'::uuid, 'TUM', 2800::numeric, 12, 'ACTIVO', DATE '2024-01-19', 2800::numeric, 0::numeric),
             ('20000000-0000-4000-8000-000000000007'::uuid, '10000000-0000-4000-8000-000000000007'::uuid, 'CBO', 900::numeric, 3, 'PAGADO', DATE '2024-01-19', 0::numeric, 0::numeric),
-            ('20000000-0000-4000-8000-000000000008'::uuid, '10000000-0000-4000-8000-000000000009'::uuid, 'TRU', 4500::numeric, 18, 'ACTIVO', DATE '2026-08-19', 4500::numeric, 0::numeric)
+            ('20000000-0000-4000-8000-000000000008'::uuid, '10000000-0000-4000-8000-000000000009'::uuid, 'TRU', 4500::numeric, 18, 'ACTIVO', DATE '2026-08-19', 4500::numeric, 0::numeric),
+            -- Caso para probar la anulación previa al desembolso.
+            ('20000000-0000-4000-8000-000000000009'::uuid, '10000000-0000-4000-8000-000000000011'::uuid, 'CBO', 700::numeric, 6, 'ANULADO_SIN_DESEMBOLSO', CURRENT_DATE, 0::numeric, 0::numeric),
+            -- Caso para probar una transferencia rechazada en cobranzas.
+            ('20000000-0000-4000-8000-000000000010'::uuid, '10000000-0000-4000-8000-000000000012'::uuid, 'PIU', 1600::numeric, 8, 'ACTIVO', CURRENT_DATE, 1600::numeric, 0::numeric)
         ) AS datos(id, prestatario_id, sucursal_codigo, principal, plazo_meses, estado, fecha_originacion, capital_insoluto, reserva_capital)
     LOOP
         INSERT INTO public.prestamos (
@@ -164,7 +172,8 @@ VALUES
     ('30000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000005', 3200, 'EFECTIVO', NULL, (SELECT id FROM public.sucursales WHERE codigo = 'PIU'), TIMESTAMPTZ '2025-01-19 12:00:00-05', 'seed-desembolso-005'),
     ('30000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000006', 2800, 'EFECTIVO', NULL, (SELECT id FROM public.sucursales WHERE codigo = 'TUM'), TIMESTAMPTZ '2024-01-19 12:00:00-05', 'seed-desembolso-006'),
     ('30000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000007', 900, 'EFECTIVO', NULL, (SELECT id FROM public.sucursales WHERE codigo = 'CBO'), TIMESTAMPTZ '2024-01-19 12:00:00-05', 'seed-desembolso-007'),
-    ('30000000-0000-4000-8000-000000000008', '20000000-0000-4000-8000-000000000008', 4500, 'TRANSFERENCIA', 'DEMO-TRF-4500', (SELECT id FROM public.sucursales WHERE codigo = 'TRU'), TIMESTAMPTZ '2026-08-19 12:00:00-05', 'seed-desembolso-008')
+    ('30000000-0000-4000-8000-000000000008', '20000000-0000-4000-8000-000000000008', 4500, 'TRANSFERENCIA', 'DEMO-TRF-4500', (SELECT id FROM public.sucursales WHERE codigo = 'TRU'), TIMESTAMPTZ '2026-08-19 12:00:00-05', 'seed-desembolso-008'),
+    ('30000000-0000-4000-8000-000000000009', '20000000-0000-4000-8000-000000000010', 1600, 'TRANSFERENCIA', 'DEMO-TRF-RECHAZO-010', (SELECT id FROM public.sucursales WHERE codigo = 'PIU'), now(), 'seed-desembolso-009')
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -179,6 +188,31 @@ VALUES (
     '20000000-0000-4000-8000-000000000003',
     300, 'TRANSFERENCIA', 'DEMO-PAGO-TRF-001', 'PENDIENTE_VERIFICACION',
     TIMESTAMPTZ '2026-10-18 09:30:00-05', 'seed-pago-transferencia-001'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Transferencia ya rechazada para probar el histórico y el filtro de cobranza.
+INSERT INTO public.pagos (
+    id, prestamo_id, monto, medio, referencia, estado,
+    registrado_en, confirmado_en, idempotency_key
+)
+VALUES (
+    '40000000-0000-4000-8000-000000000004',
+    '20000000-0000-4000-8000-000000000010',
+    180, 'TRANSFERENCIA', 'DEMO-PAGO-RECHAZADO-004', 'RECHAZADO',
+    now() - INTERVAL '2 days', now() - INTERVAL '1 day', 'seed-pago-rechazado-004'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Segunda transferencia pendiente para probar la confirmación/rechazo manual.
+INSERT INTO public.pagos (
+    id, prestamo_id, monto, medio, referencia, estado, registrado_en, idempotency_key
+)
+VALUES (
+    '40000000-0000-4000-8000-000000000005',
+    '20000000-0000-4000-8000-000000000010',
+    120, 'TRANSFERENCIA', 'DEMO-PAGO-PENDIENTE-005', 'PENDIENTE_VERIFICACION',
+    now() - INTERVAL '1 hour', 'seed-pago-pendiente-005'
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -273,6 +307,8 @@ WHERE id IN (
     '10000000-0000-4000-8000-000000000006',
     '10000000-0000-4000-8000-000000000007',
     '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
     '10000000-0000-4000-8000-000000000009',
     '10000000-0000-4000-8000-000000000010'
 );
@@ -287,5 +323,7 @@ COMMIT;
 --   DNI 99000005 = mora abierta.
 --   DNI 99000006 = mora + expediente EXTRAJUDICIAL.
 --   DNI 99000007 = préstamo PAGADO.
+--   DNI 99000011 = préstamo ANULADO_SIN_DESEMBOLSO.
+--   DNI 99000012 = préstamo ACTIVO con transferencia RECHAZADA.
 --   RUC 20131312955 = empresa demo con representante acreditada.
 --   RUC 20123456786 = empresa demo sin representación acreditada.

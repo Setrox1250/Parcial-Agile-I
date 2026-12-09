@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import DniForm from '../../components/identidad/DniForm.jsx'
 import ResultadoIdentidad from '../../components/identidad/ResultadoIdentidad.jsx'
+import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
 import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
@@ -74,6 +75,7 @@ export default function IdentidadPrestatarioPage() {
             </Boton>
           </div>
           <ResultadoIdentidad resultado={resultado} onNuevaConsulta={volverAIdentidad} />
+          {resultado.data?.prestatarioId && <RevisionPresencial personaId={resultado.data.prestatarioId} />}
           <Tarjeta titulo="Continuar a elegibilidad">
             <p className="nota">
               La identidad fue verificada por el proveedor. Revisa los datos de solo lectura y

@@ -11,6 +11,8 @@ import DesembolsosPage from './pages/desembolsos/DesembolsosPage'
 import CobranzasPage from './pages/cobranzas/CobranzasPage'
 import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
+import CajaPage from './pages/caja/CajaPage'
+import ReposicionesPage from './pages/caja/ReposicionesPage'
 import './App.css'
 
 function App() {
@@ -24,6 +26,8 @@ function App() {
           <Route path="/identidad" element={<IdentidadPrestatarioPage />} />
           <Route path="/empresa" element={<EmpresaPage />} />
           <Route path="/consulta" element={<ConsultaPage />} />
+          <Route path="/caja" element={<RequireRole roles={['SUPERVISOR_FINANCIERO']}><CajaPage /></RequireRole>} />
+          <Route path="/reposiciones" element={<RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}><ReposicionesPage /></RequireRole>} />
           <Route
             path="/desembolsos"
             element={

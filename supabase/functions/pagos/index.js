@@ -239,6 +239,7 @@ async function registrar(admin, perfil, body, correlacion) {
     p_idempotency_key: idempotencyKey,
   });
   if (rpcError || !data) {
+    if (rpcError?.message === 'CAJA_NO_ABIERTA') return errorResponse('Abra su caja antes de cobrar efectivo.', 409, 'CAJA_NO_ABIERTA');
     return errorResponse("No se pudo registrar el cobro", 500, "INTERNAL_ERROR");
   }
   if (!data.ok) {
@@ -254,7 +255,8 @@ async function registrar(admin, perfil, body, correlacion) {
       );
     }
     return errorResponse(
-      data.motivo === "MONTO_INVALIDO" ? "Monto inválido: debe ser mayor que cero" : "Cobro inválido",
+      data.motivo === "MONTO_INVALIDO" ? "Monto inválido: debe ser mayor que cero" :
+        data.motivo === "MONTO_EXCEDE_SALDO" ? "El monto supera el saldo pendiente del préstamo" : "Cobro inválido",
       400,
       data.motivo ?? "VALIDATION_ERROR",
     );
@@ -311,6 +313,9 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
   if (!data.ok) {
     if (data.motivo === "PAGO_INEXISTENTE") {
       return errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE");
+    }
+    if (data.motivo === "MONTO_EXCEDE_SALDO") {
+      return errorResponse("El monto de la transferencia supera el saldo pendiente actual.", 409, data.motivo);
     }
     if (data.motivo === "ESTADO_NO_VERIFICABLE") {
       return errorResponse(

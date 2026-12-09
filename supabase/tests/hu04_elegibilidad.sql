@@ -72,8 +72,11 @@ $$;
 
 CREATE FUNCTION pg_temp.crear_prestatario(p_dni text) RETURNS uuid
 LANGUAGE plpgsql AS $$
-DECLARE v_id uuid;
+DECLARE v_id uuid; v_actor uuid := gen_random_uuid();
 BEGIN
+    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Prueba','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
     INSERT INTO public.prestatarios (tipo, estado)
     VALUES ('PERSONA_NATURAL', 'NUEVO')
     RETURNING id INTO v_id;
@@ -83,6 +86,7 @@ BEGIN
     ) VALUES (
         v_id, p_dni, 'Prueba', 'Hu04', 'Cupo', DATE '1990-01-01'
     );
+    PERFORM public.registrar_revision_dni(v_id,(now() AT TIME ZONE 'America/Lima')::date,false,v_actor);
     RETURN v_id;
 END;
 $$;
@@ -413,6 +417,6 @@ BEGIN
     PERFORM pg_temp.assert((v->>'elegible')::boolean, 'S11: volver a NUEVO -> elegible');
 END $$;
 
-COMMIT;
+ROLLBACK;
 
 SELECT 'HU04: TODAS LAS PRUEBAS SQL PASARON' AS resultado;

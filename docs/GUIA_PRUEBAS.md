@@ -31,6 +31,8 @@
 | DNI `99000005` | Préstamo ACTIVO con mora abierta. |
 | DNI `99000006` | Mora abierta y expediente EXTRAJUDICIAL. |
 | DNI `99000007` | Préstamo PAGADO. |
+| DNI `99000011` | Préstamo ANULADO_SIN_DESEMBOLSO. |
+| DNI `99000012` | Préstamo ACTIVO con transferencia RECHAZADA. |
 | RUC `20131312955` | Empresa activa/habida con representante acreditado. |
 | RUC `20123456786` | Empresa demo sin representación acreditada: debe bloquear originación. |
 

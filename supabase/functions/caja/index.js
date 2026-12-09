@@ -1,0 +1,46 @@
+import { handleCors } from '../_shared/cors.js'
+import { json, errorResponse } from '../_shared/response.js'
+import { requireAuth, requireRole } from '../_shared/auth.js'
+import { createAdminClient } from '../_shared/supabase.js'
+
+Deno.serve(async (req) => {
+  const preflight = handleCors(req)
+  if (preflight) return preflight
+  const { perfil, error } = await requireAuth(req)
+  if (error) return error
+  const roleError = requireRole(perfil, ['SUPERVISOR_FINANCIERO'])
+  if (roleError) return roleError
+  const admin = createAdminClient()
+  if (req.method === 'GET') {
+    const { data, error: lecturaError } = await admin.from('cajas_asesor')
+      .select('id, monto_inicial, abierta_en, sucursal_id').eq('asesor_id', perfil.auth_user_id)
+      .is('cerrada_en', null).maybeSingle()
+    if (lecturaError) return errorResponse('No se pudo consultar la caja.', 500, 'INTERNAL_ERROR')
+    if (!data) return json({ caja: null })
+    const { data: saldo, error: saldoError } = await admin.rpc('saldo_caja', { p_caja: data.id })
+    if (saldoError) return errorResponse('No se pudo consultar el saldo.', 500, 'INTERNAL_ERROR')
+    const [movimientos, entregas] = await Promise.all([
+      admin.from('movimientos_caja').select('id,tipo,importe,creado_en').eq('caja_id', data.id).order('creado_en', { ascending: false }).limit(30),
+      admin.from('reposiciones_entregas').select('id,monto,recibido_en,reposiciones_caja!inner(caja_id)').eq('reposiciones_caja.caja_id', data.id).order('recibido_en', { ascending: false }).limit(30),
+    ])
+    if (movimientos.error || entregas.error) return errorResponse('No se pudieron consultar los movimientos.', 500, 'INTERNAL_ERROR')
+    const historial = [
+      ...(movimientos.data ?? []).map((m) => ({ id: m.id, tipo: m.tipo, importe: m.importe, fecha: m.creado_en })),
+      ...(entregas.data ?? []).map((e) => ({ id: e.id, tipo: 'REPOSICION', importe: e.monto, fecha: e.recibido_en })),
+    ].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 30)
+    return json({ caja: { ...data, saldo, historial } })
+  }
+  if (req.method !== 'POST') return errorResponse('Use GET o POST.', 405, 'METHOD_NOT_ALLOWED')
+  let body
+  try { body = await req.json() } catch { return errorResponse('JSON inválido.', 400, 'INVALID_JSON') }
+  if (typeof body?.montoInicial !== 'number' || !Number.isFinite(body.montoInicial) ||
+      body.montoInicial < 0 || body.montoInicial > 50000 || Math.abs(Math.round(body.montoInicial * 100) - body.montoInicial * 100) > 1e-7) {
+    return errorResponse('Indique un monto inicial entre S/ 0 y S/ 50 000 con hasta dos decimales.', 400, 'MONTO_INICIAL_INVALIDO')
+  }
+  const { data, error: rpcError } = await admin.rpc('abrir_caja_asesor', {
+    p_asesor_id: perfil.auth_user_id, p_monto_inicial: body.montoInicial,
+  })
+  if (rpcError || !data) return errorResponse('No se pudo abrir la caja.', 500, 'INTERNAL_ERROR')
+  if (!data.ok) return errorResponse('No se pudo abrir la caja.', 409, data.motivo)
+  return json({ cajaId: data.caja_id }, 201)
+})

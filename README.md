@@ -56,6 +56,40 @@ supabase functions serve  # sirve funciones en http://localhost:54321/functions/
 curl http://localhost:54321/functions/v1/health
 ```
 
+Para usar los proveedores configurados en el archivo local `.env`, sirve las
+funciones con `npx supabase functions serve --env-file .env`. En el frontend,
+`VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` deben apuntar al proyecto local;
+los secretos de proveedores nunca van en variables `VITE_`.
+
+### Flujos de demostración
+
+- El asesor abre **Mi caja** con un monto inicial. Los desembolsos y cobros en
+  efectivo afectan su saldo; las transferencias no afectan el efectivo.
+- En **Reposiciones**, el asesor solicita; el administrador registra el monto y
+  código Hermes, y el asesor registra cada recepción y su precinto. Una entrega
+  incompleta permanece parcial hasta recibir el faltante. El límite de S/ 50 000
+  se comprueba al enviar; si el saldo cambia mientras el dinero está en tránsito,
+  se registra el efectivo efectivamente recibido sin descartarlo. Los avisos son
+  internos; el código Hermes se registra manualmente, sin integración externa.
+- El DNI se consulta por el proveedor y se revisa presencialmente cada día de
+  originación. La revisión manual de la fecha impresa no acredita cancelaciones
+  ni vigencia registral en línea. Para empresas se requiere además acreditar las
+  facultades del representante.
+- **Propuesta pendiente de confirmar con el profesor:** DNI y RUC 10 del mismo
+  titular comparten cupo, mora y bloqueos. Para RUC 20, la deuda y el cupo son
+  de la empresa; cada préstamo empresarial registra al representante que actuó
+  y una copia de su acreditación. No implica garantía personal. Los préstamos
+  históricos sin representante identificado no se atribuyen automáticamente.
+- Desde el expediente se puede descargar un borrador PDF con los datos y el
+  cronograma. No acredita firmas y requiere revisión de los términos legales.
+
+Las pruebas SQL de `supabase/tests/` que terminan en `ROLLBACK` no conservan
+sus datos. Las pruebas de concurrencia autocontenidas son
+`python3 supabase/tests/cupo_concurrencia.py` y
+`python3 supabase/tests/cupo_dni_ruc10_concurrencia.py` y
+`python3 supabase/tests/caja_concurrencia.py`; requieren Docker local y limpian
+únicamente sus propios registros de prueba.
+
 ## Despliegue (Supabase CLI)
 
 ### Una vez por proyecto

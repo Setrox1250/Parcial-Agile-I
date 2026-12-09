@@ -49,6 +49,7 @@ export async function previewCronograma({ monto, plazoMeses, fechaOriginacion })
 
 export async function originarPrestamo({
   prestatarioId,
+  representanteId,
   monto,
   plazoMeses,
   fechaOriginacion,
@@ -58,7 +59,7 @@ export async function originarPrestamo({
   try {
     const cuerpo = await llamarFuncion('prestamos', {
       method: 'POST',
-      body: { prestatarioId, monto, plazoMeses, fechaOriginacion, sucursalId, idempotencyKey },
+      body: { prestatarioId, representanteId, monto, plazoMeses, fechaOriginacion, sucursalId, idempotencyKey },
     })
     if (cuerpo?.prestamo) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de préstamos.')

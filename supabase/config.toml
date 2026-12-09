@@ -14,6 +14,10 @@ entrypoint = './functions/health/index.js'
 verify_jwt = true
 entrypoint = './functions/dni-lookup/index.js'
 
+[functions.revision-dni]
+verify_jwt = true
+entrypoint = './functions/revision-dni/index.js'
+
 [functions.elegibilidad]
 verify_jwt = true
 entrypoint = './functions/elegibilidad/index.js'
@@ -53,6 +57,14 @@ entrypoint = './functions/desembolso/index.js'
 [functions.pagos]
 verify_jwt = true
 entrypoint = './functions/pagos/index.js'
+
+[functions.caja]
+verify_jwt = true
+entrypoint = './functions/caja/index.js'
+
+[functions.reposicion]
+verify_jwt = true
+entrypoint = './functions/reposicion/index.js'
 
 [functions.mora]
 verify_jwt = true

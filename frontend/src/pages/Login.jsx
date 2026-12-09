@@ -33,10 +33,10 @@ export default function Login() {
 
   return (
     <div className="login-pantalla">
-      <aside className="login-presentacion" aria-label="Presentación de Préstamos">
+      <aside className="login-presentacion" aria-label="Presentación de Préstamos Castillo">
         <div className="login-marca">
-          <img src={logo} alt="Préstamos" />
-          <span>Préstamos</span>
+          <img src={logo} alt="Préstamos Castillo" />
+          <span>Préstamos Castillo</span>
         </div>
         <div className="login-presentacion-contenido">
           <p className="login-eyebrow">OPERACIONES FINANCIERAS</p>
@@ -54,8 +54,8 @@ export default function Login() {
       <main className="login-panel">
         <form className="login-tarjeta" onSubmit={enviar}>
           <div className="login-marca-mobile">
-            <img src={logo} alt="Préstamos" />
-            <span>Préstamos</span>
+            <img src={logo} alt="Préstamos Castillo" />
+            <span>Préstamos Castillo</span>
           </div>
           <p className="login-eyebrow">ACCESO SEGURO</p>
           <h2>Bienvenido de nuevo</h2>

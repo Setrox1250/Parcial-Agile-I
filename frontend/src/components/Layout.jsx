@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { llamarFuncion } from '../services/supabase.js'
 import logo from '../assets/logo-prestamos.svg'
 
 // Menú por rol: solo secciones realmente implementadas (1.8.1).
@@ -26,6 +27,7 @@ const MENU = {
     {
       etiqueta: 'Control',
       items: [
+        { a: '/reposiciones', texto: 'Reposiciones', icono: '⇄' },
         { a: '/auditoria', texto: 'Auditoría', icono: '≡' },
         { a: '/usuarios', texto: 'Usuarios', icono: '◉' },
       ],
@@ -44,6 +46,8 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
+        { a: '/caja', texto: 'Mi caja', icono: '▣' },
+        { a: '/reposiciones', texto: 'Reposiciones', icono: '⇄' },
         { a: '/desembolsos', texto: 'Desembolsos', icono: '↗' },
         { a: '/cobranzas', texto: 'Cobranza', icono: '◌' },
         { a: '/mora', texto: 'Mora', icono: '!' },
@@ -55,8 +59,24 @@ const MENU = {
 export default function Layout() {
   const { usuario, salir } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [avisos, setAvisos] = useState(0)
   // Búsqueda global: abre el directorio de Consulta con el mismo filtro.
   const [busquedaGlobal, setBusquedaGlobal] = useState('')
+
+  useEffect(() => {
+    let vigente = true
+    async function actualizarAvisos() {
+      try {
+        const res = await llamarFuncion('reposicion', { path: '/notificaciones' })
+        if (vigente) setAvisos(res.noLeidos ?? 0)
+      } catch { if (vigente) setAvisos(0) }
+    }
+    actualizarAvisos()
+    const intervalo = window.setInterval(actualizarAvisos, 30000)
+    window.addEventListener('reposiciones-actualizadas', actualizarAvisos)
+    return () => { vigente = false; window.clearInterval(intervalo); window.removeEventListener('reposiciones-actualizadas', actualizarAvisos) }
+  }, [usuario.auth_user_id, location.pathname])
 
   const cerrarSesion = async () => {
     await salir()
@@ -75,7 +95,7 @@ export default function Layout() {
           <div className="navegacion-superior">
             <div className="marca">
               <img src={logo} alt="" className="marca-logo" />
-              <span>Préstamos</span>
+              <span>Préstamos Castillo</span>
               <small>Operaciones multisucursal</small>
             </div>
             <nav className="menu-principal" aria-label="Navegación principal">
@@ -86,6 +106,7 @@ export default function Layout() {
                     <NavLink key={item.a} to={item.a} end={item.a === '/'}>
                       <span aria-hidden="true" className="menu-icono">{item.icono}</span>
                       {item.texto}
+                      {item.a === '/reposiciones' && avisos > 0 && <span aria-label={`${avisos} avisos sin leer`}> ({avisos})</span>}
                     </NavLink>
                   ))}
                 </div>
