@@ -66,6 +66,18 @@ entrypoint = './functions/caja/index.js'
 verify_jwt = true
 entrypoint = './functions/reposicion/index.js'
 
+[functions.cartera]
+verify_jwt = true
+entrypoint = './functions/cartera/index.js'
+
+[functions.documentos]
+verify_jwt = true
+entrypoint = './functions/documentos/index.js'
+
+[functions.pasarela]
+verify_jwt = true
+entrypoint = './functions/pasarela/index.js'
+
 [functions.mora]
 verify_jwt = true
 entrypoint = './functions/mora/index.js'

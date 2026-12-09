@@ -90,7 +90,7 @@ BEGIN
     );
 
     v_reserva := public.reservar_cupo(
-        v_empresa, 100, 12,
+        v_empresa, 100, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'TRU'),
         NULL, 'hu03-representacion-qa'
     );

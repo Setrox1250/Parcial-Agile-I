@@ -17,7 +17,11 @@ export function extraerIdPago(pathname) {
   return null;
 }
 
-const MEDIOS = new Set(["EFECTIVO", "TRANSFERENCIA"]);
+// Medios que registra el cajero (lineamiento 12/2026): efectivo, Yape y
+// transferencia. El medio PASARELA lo registra únicamente la Edge Function
+// `pasarela` tras un cargo exitoso en Culqi; no se acepta por esta ruta.
+const MEDIOS = new Set(["EFECTIVO", "YAPE", "TRANSFERENCIA"]);
+const MEDIOS_CON_REFERENCIA = new Set(["YAPE", "TRANSFERENCIA"]);
 
 // Importes en PEN con máximo dos decimales (moneda única del MVP).
 function montoValido(valor) {
@@ -41,14 +45,14 @@ export function parseRegistro(body) {
 
   const medio = String(body?.medio ?? "").trim().toUpperCase();
   if (!MEDIOS.has(medio)) {
-    return { prestamoId: null, monto: null, medio: null, referencia: null, idempotencyKey: null, error: "medio inválido: use EFECTIVO o TRANSFERENCIA" };
+    return { prestamoId: null, monto: null, medio: null, referencia: null, idempotencyKey: null, error: "medio inválido: use EFECTIVO, YAPE o TRANSFERENCIA" };
   }
 
   const referencia = body?.referencia === undefined || body?.referencia === null
     ? null
     : String(body.referencia).trim();
-  if (medio === "TRANSFERENCIA" && !referencia) {
-    return { prestamoId: null, monto: null, medio: null, referencia: null, idempotencyKey: null, error: "la transferencia requiere referencia del abono" };
+  if (MEDIOS_CON_REFERENCIA.has(medio) && !referencia) {
+    return { prestamoId: null, monto: null, medio: null, referencia: null, idempotencyKey: null, error: medio === "YAPE" ? "el pago por Yape requiere el número de operación" : "la transferencia requiere referencia del abono" };
   }
   if (medio === "EFECTIVO" && referencia) {
     return { prestamoId: null, monto: null, medio: null, referencia: null, idempotencyKey: null, error: "el pago en efectivo no admite referencia" };

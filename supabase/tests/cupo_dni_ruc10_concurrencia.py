@@ -17,7 +17,7 @@ def sql(query):
 
 def reservar(ficha, barrera):
     barrera.wait()
-    return json.loads(sql(f"SELECT public.reservar_cupo('{ficha}',6000,12,(SELECT id FROM public.sucursales WHERE codigo='TRU'),'{actor}','{uuid.uuid4()}');"))
+    return json.loads(sql(f"SELECT public.reservar_cupo('{ficha}',6000,1,(SELECT id FROM public.sucursales WHERE codigo='TRU'),'{actor}','{uuid.uuid4()}');"))
 
 
 try:

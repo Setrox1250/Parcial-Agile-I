@@ -67,6 +67,20 @@ Deno.test("parseRegistro aplica las reglas de referencia por medio", () => {
   }
 });
 
+Deno.test("parseRegistro acepta Yape con número de operación y rechaza la pasarela por esta ruta", () => {
+  const yape = parseRegistro({ prestamo_id: UUID, monto: 35, medio: "yape", referencia: " 0012345 " });
+  if (yape.error !== null || yape.medio !== "YAPE" || yape.referencia !== "0012345") {
+    throw new Error(`esperaba Yape normalizado: ${JSON.stringify(yape)}`);
+  }
+  if (parseRegistro({ prestamo_id: UUID, monto: 35, medio: "YAPE" }).error === null) {
+    throw new Error("esperaba error sin número de operación en Yape");
+  }
+  // PASARELA solo la registra la Edge Function pasarela tras un cargo en Culqi.
+  if (parseRegistro({ prestamo_id: UUID, monto: 35, medio: "PASARELA", referencia: "chr_test_1" }).error === null) {
+    throw new Error("la pasarela no debe poder registrarse como cobro manual");
+  }
+});
+
 Deno.test("parseRegistro conserva la idempotency_key opcional", () => {
   const con = parseRegistro({ prestamo_id: UUID, monto: 5, medio: "EFECTIVO", idempotency_key: "pago-1" });
   if (con.error !== null || con.idempotencyKey !== "pago-1") {

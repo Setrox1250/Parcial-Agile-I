@@ -32,13 +32,31 @@ export function parseMonto(valor) {
   return { monto, error: null };
 }
 
-// Plazo en meses, 1..60 (RN-07/CP-08).
+// Plazo único de 30 días (lineamiento 12/2026): una sola cuota. Se guarda como
+// plazo_meses = 1. Reemplaza el rango 1..60 meses de RN-07/CP-08.
+export const PLAZO_DIAS = 30;
+const MENSAJE_PLAZO = 'El préstamo es a 30 días (una sola cuota); no se admiten otros plazos.';
+
 export function parsePlazo(valor) {
-  const plazo = typeof valor === 'number' ? valor : Number(valor);
-  if (!Number.isInteger(plazo) || plazo < 1 || plazo > 60) {
-    return { plazo: null, error: 'El plazo debe estar entre 1 y 60 meses.' };
+  if (valor === undefined || valor === null || valor === '') {
+    return { plazo: 1, error: null };
   }
-  return { plazo, error: null };
+  const plazo = typeof valor === 'number' ? valor : Number(valor);
+  if (plazo !== 1) {
+    return { plazo: null, error: MENSAJE_PLAZO };
+  }
+  return { plazo: 1, error: null };
+}
+
+// Lee el plazo del cuerpo: acepta `plazoDias` (=30) y/o `plazoMeses` (=1, legado
+// del cliente anterior). Si falta, el plazo es 30 días.
+export function parsePlazoCuerpo(cuerpo) {
+  if (cuerpo.plazoDias !== undefined && cuerpo.plazoDias !== null && cuerpo.plazoDias !== '') {
+    if (Number(cuerpo.plazoDias) !== PLAZO_DIAS) {
+      return { plazo: null, error: MENSAJE_PLAZO };
+    }
+  }
+  return parsePlazo(cuerpo.plazoMeses);
 }
 
 // Fecha de originación opcional (default hoy); debe ser hoy (5.3/5.4.1).
@@ -75,7 +93,7 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin) {
   const { monto, error: errorMonto } = parseMonto(cuerpo.monto);
   if (errorMonto) return { error: errorMonto };
 
-  const { plazo, error: errorPlazo } = parsePlazo(cuerpo.plazoMeses);
+  const { plazo, error: errorPlazo } = parsePlazoCuerpo(cuerpo);
   if (errorPlazo) return { error: errorPlazo };
 
   const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion);
@@ -116,7 +134,7 @@ export function parseCuerpoPreview(cuerpo) {
   const { monto, error: errorMonto } = parseMonto(cuerpo.monto);
   if (errorMonto) return { error: errorMonto };
 
-  const { plazo, error: errorPlazo } = parsePlazo(cuerpo.plazoMeses);
+  const { plazo, error: errorPlazo } = parsePlazoCuerpo(cuerpo);
   if (errorPlazo) return { error: errorPlazo };
 
   const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion);
@@ -132,6 +150,7 @@ const MOTIVOS_CONFLICTO = new Set([
   'BLOQUEADO_INCIDENCIA_IDENTIDAD',
   'BLOQUEADO_REPRESENTACION_EMPRESA',
   'BLOQUEADO_TITULAR_RUC10',
+  'BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA',
   'REPRESENTANTE_SELECCION_REQUERIDA',
   'REPRESENTANTE_NO_HABILITADO',
   'DNI_REVISION_PRESENCIAL_PENDIENTE',

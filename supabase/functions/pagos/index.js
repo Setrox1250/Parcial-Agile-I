@@ -144,6 +144,14 @@ async function listar(admin, perfil) {
           .in("cuota_id", idsCuotas);
     if (totalesRes.error) throw new Error("saldos de cuotas");
 
+    const moraRes = idsCuotas.length === 0
+      ? { data: [], error: null }
+      : await admin.rpc("mora_cuotas", { p_cuota_ids: idsCuotas, p_fecha: null });
+    if (moraRes.error) throw new Error("mora");
+    const moraPorCuota = new Map(
+      (moraRes.data ?? []).map((m) => [m.cuota_id, Number(m.mora_pendiente)]),
+    );
+
     const abonadoPorCuota = new Map(
       (totalesRes.data ?? []).map((t) => [t.cuota_id, Number(t.total_abonado)]),
     );
@@ -152,7 +160,8 @@ async function listar(admin, perfil) {
     for (const c of cuotas) {
       const abonado = abonadoPorCuota.get(c.id) ?? 0;
       const saldo = Math.max(0, Math.round((Number(c.total_programado) - abonado) * 100) / 100);
-      const estado = saldo <= 0.005
+      const mora = Math.round((moraPorCuota.get(c.id) ?? 0) * 100) / 100;
+      const estado = saldo <= 0.005 && mora <= 0.005
         ? "PAGADA"
         : c.vencimiento < hoyLima
         ? "VENCIDA"
@@ -166,6 +175,8 @@ async function listar(admin, perfil) {
         montoProgramado: Number(c.total_programado),
         montoAbonado: Math.round(abonado * 100) / 100,
         saldo,
+        mora,
+        totalAdeudado: Math.round((saldo + mora) * 100) / 100,
         estado,
       });
     }
@@ -204,7 +215,20 @@ async function leerDetalle(admin, perfil, pagoId) {
 
   try {
     const fichas = await cargarFichas(admin, [pago.prestamos?.prestatario_id].filter(Boolean));
-    return { data: { pago: formatearPago(pago, fichas) } };
+    const { data: comp, error: errorComp } = await admin
+      .from("comprobantes")
+      .select("id, serie, numero, emitido_en")
+      .eq("pago_id", pagoId)
+      .maybeSingle();
+    if (errorComp) throw new Error("comprobante");
+    return {
+      data: {
+        pago: formatearPago(pago, fichas),
+        comprobante: comp
+          ? { id: comp.id, serie: comp.serie, numero: Number(comp.numero), emitidoEn: comp.emitido_en }
+          : null,
+      },
+    };
   } catch {
     return { response: errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR") };
   }
@@ -252,6 +276,14 @@ async function registrar(admin, perfil, body, correlacion) {
         409,
         "PRESTAMO_NO_ACTIVO",
         { estado: data.estado_prestamo ?? null },
+      );
+    }
+    if (data.motivo === "MONTO_EXCEDE_SALDO") {
+      return errorResponse(
+        "El monto supera lo adeudado (saldo + mora) del préstamo",
+        409,
+        "MONTO_EXCEDE_SALDO",
+        { maximo: data.maximo ?? null },
       );
     }
     return errorResponse(

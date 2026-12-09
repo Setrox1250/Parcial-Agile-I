@@ -27,7 +27,7 @@ export async function descargarContrato(prestamo, cliente) {
       ['Sucursal', prestamo.sucursal ?? 'No disponible'],
       ['Fecha de préstamo', prestamo.fechaOriginacion ?? 'No disponible'],
       ['Monto', soles(prestamo.principal)],
-      ['Plazo', `${prestamo.plazoMeses} meses`],
+      ['Plazo', Number(prestamo.plazoMeses) === 1 ? '30 días (una cuota)' : `${prestamo.plazoMeses} meses`],
       ['Tasa efectiva anual', `${(Number(prestamo.tea) * 100).toFixed(2)} %`],
       ['Estado', prestamo.estado],
       ['Total programado', soles(cuotas.reduce((suma, c) => suma + Number(c.totalProgramado), 0))],

@@ -17,6 +17,8 @@ const MOTIVOS = {
     'La empresa requiere un representante con DNI validado y facultades comprobadas antes de originar.',
   BLOQUEADO_TITULAR_RUC10: 'El titular del RUC 10 debe tener su DNI revisado y sus facultades acreditadas.',
   DNI_REVISION_PRESENCIAL_PENDIENTE: 'Se requiere la revisión presencial del DNI de hoy.',
+  BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA:
+    'Es representante de una empresa con un crédito vigente: no puede tomar un préstamo personal mientras la empresa tenga uno.',
   BLOQUEADO_AUDITADO: 'La ficha del prestatario está bloqueada por decisión autorizada.',
   CUPO_INSUFICIENTE: 'La exposición global alcanza el límite de S/ 10 000.00 por prestatario.',
   MONTO_INVALIDO: 'El monto solicitado debe ser mayor que cero.',

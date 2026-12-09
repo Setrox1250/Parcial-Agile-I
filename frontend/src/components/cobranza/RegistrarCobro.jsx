@@ -1,10 +1,15 @@
 import { useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { registrarPago } from '../../services/pagos.js'
+import { cobrarConTarjeta, configuracionPasarela, obtenerTokenTarjeta } from '../../services/pasarela.js'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
+
+const NOMBRE_MEDIO = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia', PASARELA: 'Tarjeta (Culqi)' }
 
 const PASOS = [
   { titulo: 'Datos del cobro', descripcion: 'Cuotas, monto y medio' },
@@ -32,16 +37,19 @@ function etiquetaPrestamo(prestamo) {
 export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrado, onCerrar }) {
   const inicial = prestamos.find((p) => p.id === prestamoInicial) ?? null
   const cuotasIniciales = inicial?.cuotas ?? []
-  const siguienteInicial = cuotasIniciales.find((c) => c.saldo > 0)
+  const siguienteInicial = cuotasIniciales.find((c) => c.totalAdeudado > 0)
 
   const [paso, setPaso] = useState('datos')
   const [prestamoId, setPrestamoId] = useState(inicial?.id ?? '')
   const [cuotas, setCuotas] = useState(cuotasIniciales)
   const [cargandoCuotas, setCargandoCuotas] = useState(false)
   const [seleccion, setSeleccion] = useState(siguienteInicial ? [siguienteInicial.numero] : [])
-  const [monto, setMonto] = useState(siguienteInicial ? siguienteInicial.saldo.toFixed(2) : '')
+  const [monto, setMonto] = useState(siguienteInicial ? siguienteInicial.totalAdeudado.toFixed(2) : '')
   const [medio, setMedio] = useState('EFECTIVO')
   const [referencia, setReferencia] = useState('')
+  const [email, setEmail] = useState('')
+  const [pasarela, setPasarela] = useState(null)
+  const navegar = useNavigate()
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [dialogo, setDialogo] = useState(null)
@@ -50,20 +58,25 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const [claveIdempotencia, setClaveIdempotencia] = useState(() => crypto.randomUUID())
   const solicitudCuotas = useRef(0)
 
+  useEffect(() => {
+    configuracionPasarela().then((r) => r.ok && setPasarela(r.data))
+  }, [])
+
   const prestamo = prestamos.find((p) => p.id === prestamoId) ?? inicial
-  const cuotasPendientes = cuotas.filter((c) => c.saldo > 0)
+  const cuotasPendientes = cuotas.filter((c) => c.totalAdeudado > 0)
   const seleccionado = cuotasPendientes
     .filter((c) => seleccion.includes(c.numero))
-    .reduce((total, c) => total + c.saldo, 0)
-  const saldoPendiente = cuotas.reduce((total, c) => total + c.saldo, 0)
+    .reduce((total, c) => total + c.totalAdeudado, 0)
+  const saldoPendiente = cuotas.reduce((total, c) => total + c.totalAdeudado, 0)
   const siguienteCuota = cuotasPendientes[0]
-  const transferencia = medio === 'TRANSFERENCIA'
+  const requiereReferencia = medio === 'TRANSFERENCIA' || medio === 'YAPE'
+  const tarjeta = medio === 'PASARELA'
 
   function aplicarCuotas(lista) {
-    const sig = lista.find((c) => c.saldo > 0)
+    const sig = lista.find((c) => c.totalAdeudado > 0)
     setCuotas(lista)
     setSeleccion(sig ? [sig.numero] : [])
-    setMonto(sig ? sig.saldo.toFixed(2) : '')
+    setMonto(sig ? sig.totalAdeudado.toFixed(2) : '')
   }
 
   async function cambiarPrestamo(evento) {
@@ -117,7 +130,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     setSeleccion(nuevaSeleccion)
     const total = cuotasPendientes
       .filter((c) => nuevaSeleccion.includes(c.numero))
-      .reduce((suma, c) => suma + c.saldo, 0)
+      .reduce((suma, c) => suma + c.totalAdeudado, 0)
     setMonto(total ? total.toFixed(2) : '')
   }
 
@@ -137,11 +150,15 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
       return
     }
     if (montoNum > saldoPendiente + 0.005) {
-      setError(`El monto supera el saldo pendiente del cronograma (${PEN.format(saldoPendiente)}).`)
+      setError(`El monto supera el total adeudado, incluida la mora (${PEN.format(saldoPendiente)}).`)
       return
     }
-    if (transferencia && !referencia.trim()) {
-      setError('La transferencia requiere la referencia del abono.')
+    if (requiereReferencia && !referencia.trim()) {
+      setError(medio === 'YAPE' ? 'El pago por Yape requiere el número de operación.' : 'La transferencia requiere la referencia del abono.')
+      return
+    }
+    if (tarjeta && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Ingrese un correo válido para el pago con tarjeta.')
       return
     }
     setError(null)
@@ -151,13 +168,33 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   async function confirmar() {
     setEnviando(true)
     try {
-      const respuesta = await registrarPago({
-        prestamoId,
-        monto: Number(monto),
-        medio,
-        referencia: transferencia ? referencia.trim() : '',
-        idempotencyKey: claveIdempotencia,
-      })
+      let respuesta
+      if (tarjeta) {
+        // Culqi Checkout genera el token en el navegador; el cargo lo hace el servidor.
+        let tokenId
+        try {
+          tokenId = await obtenerTokenTarjeta({ publicKey: pasarela.publicKey, monto: Number(monto), titulo: 'Pago de préstamo' })
+        } catch (e) {
+          setDialogo({ titulo: 'Pago con tarjeta no completado', mensaje: e.message })
+          return
+        }
+        const cobro = await cobrarConTarjeta({
+          prestamoId, monto: Number(monto), tokenId, email: email.trim(), idempotencyKey: claveIdempotencia,
+        })
+        if (!cobro.ok) {
+          setDialogo({ titulo: 'No se pudo cobrar con tarjeta', mensaje: cobro.error.message })
+          return
+        }
+        respuesta = { ok: true, data: { pago: { id: cobro.data.pagoId, estado: 'CONFIRMADO', monto: Number(monto) }, idempotente: cobro.data.idempotente } }
+      } else {
+        respuesta = await registrarPago({
+          prestamoId,
+          monto: Number(monto),
+          medio,
+          referencia: requiereReferencia ? referencia.trim() : '',
+          idempotencyKey: claveIdempotencia,
+        })
+      }
       if (!respuesta.ok) {
         setDialogo({
           titulo: 'No se pudo registrar el cobro',
@@ -166,7 +203,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
         return
       }
       const { pago, idempotente } = respuesta.data
-      setResultado({ pago, idempotente })
+      setResultado({ pago, idempotente, comprobante: respuesta.data.comprobante ?? null })
       setPaso('listo')
       setClaveIdempotencia(crypto.randomUUID())
       onRegistrado?.(pago)
@@ -251,7 +288,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                             <th>Vencimiento</th>
                             <th>Programado</th>
                             <th>Abonado</th>
-                            <th>Pendiente</th>
+                            <th>Mora (1 % diario)</th>
+                            <th>Total a pagar</th>
                             <th>Estado</th>
                           </tr>
                         </thead>
@@ -262,7 +300,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                               className={cuota.numero === siguienteCuota?.numero ? 'cobranza-cuota-siguiente' : ''}
                             >
                               <td>
-                                {cuota.saldo > 0 && (
+                                {cuota.totalAdeudado > 0 && (
                                   <input
                                     type="checkbox"
                                     aria-label={`Incluir cuota ${cuota.numero}`}
@@ -275,7 +313,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                               <td>{cuota.vencimiento}</td>
                               <td>{PEN.format(cuota.montoProgramado)}</td>
                               <td>{PEN.format(cuota.montoAbonado)}</td>
-                              <td><strong>{PEN.format(cuota.saldo)}</strong></td>
+                              <td>{cuota.mora > 0 ? <span className="cobranza-mora">{PEN.format(cuota.mora)}</span> : '—'}</td>
+                              <td><strong>{PEN.format(cuota.totalAdeudado)}</strong></td>
                               <td>
                                 <span className={`cobranza-estado-cuota cobranza-estado-cuota--${cuota.estado.toLowerCase()}`}>
                                   {cuota.estado}
@@ -312,18 +351,27 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Medio
               <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
                 <option value="EFECTIVO">Efectivo</option>
+                <option value="YAPE">Yape</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
+                {pasarela?.habilitada && <option value="PASARELA">Tarjeta (Culqi)</option>}
               </select>
             </label>
 
-            {transferencia && (
+            {tarjeta && (
               <label>
-                Referencia del abono
+                Correo del pagador (para el recibo de la tarjeta)
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@correo.com" required disabled={enviando} />
+              </label>
+            )}
+
+            {requiereReferencia && (
+              <label>
+                {medio === 'YAPE' ? 'Número de operación Yape' : 'Referencia del abono'}
                 <input
                   type="text"
                   value={referencia}
                   onChange={(e) => setReferencia(e.target.value)}
-                  placeholder="CCI, operación o voucher"
+                  placeholder={medio === 'YAPE' ? 'N.° de operación del Yape' : 'CCI, operación o voucher'}
                   required
                   disabled={enviando}
                 />
@@ -342,15 +390,17 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <p className="cobranza-confirmacion-nota">
               {medio === 'EFECTIVO'
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
-                : 'La transferencia quedará pendiente de verificación del abono; el saldo cambia solo al confirmar (RN-23).'}
+                : tarjeta
+                  ? 'Se abrirá el formulario seguro de Culqi para ingresar la tarjeta; al aprobarse el cargo el pago queda confirmado.'
+                  : 'Yape y transferencia quedan pendientes de verificación del abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
               <div><dt>Sucursal</dt><dd>{prestamo.sucursal ?? '—'}</dd></div>
               <div><dt>Cuotas incluidas</dt><dd>{seleccion.length ? seleccion.join(', ') : 'Abono a cuenta (sin selección)'}</dd></div>
               <div><dt>Monto</dt><dd>{PEN.format(Number(monto))}</dd></div>
-              <div><dt>Medio</dt><dd>{medio === 'EFECTIVO' ? 'Efectivo' : 'Transferencia'}</dd></div>
-              {transferencia && <div><dt>Referencia</dt><dd>{referencia.trim()}</dd></div>}
+              <div><dt>Medio</dt><dd>{NOMBRE_MEDIO[medio]}</dd></div>
+              {requiereReferencia && <div><dt>Referencia</dt><dd>{referencia.trim()}</dd></div>}
               <div><dt>Saldo restante</dt><dd>{PEN.format(Math.max(0, Math.round((saldoPendiente - Number(monto)) * 100) / 100))}</dd></div>
             </dl>
           </div>
@@ -366,8 +416,13 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                   : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: aguarda verificación del abono.`}
             </p>
             <p className="cargando">
-              Los cobros confirmados se distribuyen entre capital e intereses en orden de vencimiento.
+              Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.
             </p>
+            {resultado.pago.estado === 'CONFIRMADO' && (
+              <button type="button" className="btn" onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
+                Ver e imprimir comprobante
+              </button>
+            )}
           </div>
         )}
           <footer className="registro-cobro-acciones">

@@ -12,7 +12,7 @@ import { llamarFuncion } from './supabase.js'
 //                         pendientes: [pago], recientes: [pago] } }
 //     { ok: false, error: { code, message } }
 //   registrarPago({ prestamoId, monto, medio, referencia, idempotencyKey }) →
-//     { ok: true, data: { pago, idempotente } }
+//     { ok: true, data: { pago, comprobante, idempotente } }
 //   verificarPago(pagoId, accion) con accion 'CONFIRMAR' | 'RECHAZAR' →
 //     { ok: true, data: { pago } }
 //
@@ -61,7 +61,7 @@ export async function registrarPago({ prestamoId, monto, medio, referencia, idem
         prestamo_id: prestamoId,
         monto: Number(monto),
         medio,
-        ...(medio === 'TRANSFERENCIA' ? { referencia: referencia?.trim() ?? '' } : {}),
+        ...(medio === 'TRANSFERENCIA' || medio === 'YAPE' ? { referencia: referencia?.trim() ?? '' } : {}),
         ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       },
     })

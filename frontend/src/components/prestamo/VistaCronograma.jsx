@@ -100,7 +100,7 @@ export default function VistaCronograma({
           {resultado.data?.idempotente
             ? 'Este préstamo ya había sido registrado con la misma clave (idempotente).'
             : prestamoRegistrado
-              ? `Préstamo originado: ${soles(prestamoRegistrado.principal)} en ${prestamoRegistrado.plazoMeses} cuotas, estado ${prestamoRegistrado.estado}.`
+              ? `Préstamo originado: ${soles(prestamoRegistrado.principal)} a 30 días (una sola cuota), estado ${prestamoRegistrado.estado}.`
               : 'Préstamo originado correctamente.'}
         </Alerta>
       ) : resultado?.error ? (

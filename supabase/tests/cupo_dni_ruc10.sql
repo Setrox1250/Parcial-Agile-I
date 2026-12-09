@@ -26,12 +26,12 @@ BEGIN
   PERFORM public.registrar_revision_dni(persona,(now() AT TIME ZONE 'America/Lima')::date,false,actor);
   INSERT INTO public.representantes_empresa(empresa_id,persona_id,rol,autorizacion_comprobada,fuente,comprobado_en,evidencia_referencia)
     VALUES(empresa,persona,'REPRESENTANTE_LEGAL',true,'PRUEBA',now(),'ACTA PRUEBA');
-  r := public.reservar_cupo(persona,6000,12,sede,actor,gen_random_uuid()::text);
+  r := public.reservar_cupo(persona,6000,1,sede,actor,gen_random_uuid()::text);
   IF NOT (r->>'ok')::boolean THEN RAISE EXCEPTION 'reserva DNI: %',r; END IF;
   prestamo := (r->>'prestamo_id')::uuid;
-  r := public.reservar_cupo(empresa,4000.01,12,sede,actor,gen_random_uuid()::text);
+  r := public.reservar_cupo(empresa,4000.01,1,sede,actor,gen_random_uuid()::text);
   IF r->>'motivo' <> 'CUPO_INSUFICIENTE' THEN RAISE EXCEPTION 'cupo no consolidado: %',r; END IF;
-  r := public.reservar_cupo(empresa,4000,12,sede,actor,gen_random_uuid()::text);
+  r := public.reservar_cupo(empresa,4000,1,sede,actor,gen_random_uuid()::text);
   IF NOT (r->>'ok')::boolean OR public.calcular_exposicion(persona)<>10000 OR public.calcular_exposicion(empresa)<>10000 OR public.calcular_exposicion(otra)<>0 THEN
     RAISE EXCEPTION 'límite exacto / aislamiento incorrecto: %',r;
   END IF;

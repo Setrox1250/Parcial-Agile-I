@@ -20,7 +20,7 @@ def sql(query, check=True):
 
 def reservar(sucursal, clave, barrier):
     barrier.wait()
-    return sql(f"SELECT public.reservar_cupo('{cliente}',6000,12,(SELECT id FROM public.sucursales WHERE codigo='{sucursal}'),NULL,'{clave}');", check=False)
+    return sql(f"SELECT public.reservar_cupo('{cliente}',6000,1,(SELECT id FROM public.sucursales WHERE codigo='{sucursal}'),NULL,'{clave}');", check=False)
 
 
 try:
