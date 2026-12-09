@@ -1,0 +1,22 @@
+/* Semáforo de cartera: rojo moroso · amarillo vence hoy · verde vence esta semana · negro pagado. */
+.cartera-busqueda { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+.cartera-busqueda input { flex: 1 1 18rem; min-width: 12rem; }
+.cartera-leyenda { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1rem; }
+
+.cartera-chip { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; border: 1px solid transparent; }
+.cartera-chip--rojo { background: #fde8e8; color: #9b1c1c; border-color: #f5b5b5; }
+.cartera-chip--amarillo { background: #fff6bf; color: #6b5300; border-color: #f0d94d; }
+.cartera-chip--verde { background: #def7e5; color: #14532d; border-color: #86d9a0; }
+.cartera-chip--negro { background: #1f2937; color: #fff; border-color: #111827; }
+.cartera-chip--normal { background: #eef2f7; color: #374151; border-color: #d3dae4; }
+
+/* La fila entera lleva el color para que se lea de un vistazo. */
+.cartera-tabla tr.cartera-fila--rojo td { background: #fff1f1; color: #9b1c1c; }
+.cartera-tabla tr.cartera-fila--amarillo td { background: #fffbd6; color: #5c4700; }
+.cartera-tabla tr.cartera-fila--verde td { background: #effaf2; color: #14532d; }
+.cartera-tabla tr.cartera-fila--negro td { background: #f3f4f6; color: #111827; font-weight: 600; }
+.cartera-acciones { white-space: nowrap; }
+
+.campo-fijo { display: flex; flex-direction: column; gap: .15rem; padding: .6rem .8rem; border: 1px dashed #b8c2d1; border-radius: .5rem; }
+.campo-fijo-etiqueta { font-size: .8rem; color: #5b6676; }
+.campo-fijo small { color: #5b6676; }

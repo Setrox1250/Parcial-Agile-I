@@ -137,10 +137,10 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- S2 (CP-08): plazos frontera 0/61 rechazados; 1 y 60 aceptados (RN-07)
+-- S2 (CP-08, lineamiento 12/2026): solo plazo de 30 días (1 cuota); 0, 2, 60 y 61 rechazados
 -- ---------------------------------------------------------------------------
 DO $$
-DECLARE v_p uuid; v JSONB; v_p60 uuid;
+DECLARE v_p uuid; v JSONB;
 BEGIN
     v_p := pg_temp.crear_prestatario('18181818');
 
@@ -158,14 +158,16 @@ BEGIN
         CURRENT_DATE, NULL, 'hu05-s2-plazo-1', pg_temp.cronograma(500, 1, CURRENT_DATE));
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2 (CP-08): plazo 1 aceptado');
 
+    -- Lineamiento 12/2026: el préstamo es a 30 días (plazo_meses = 1, una cuota).
+    v := public.originar_prestamo(v_p, 800, 2, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+        CURRENT_DATE, NULL, 'hu05-s2-plazo-2', pg_temp.cronograma(800, 2, CURRENT_DATE));
+    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
+        'S2: plazo 2 -> PLAZO_INVALIDO (solo 30 días)');
+
     v := public.originar_prestamo(v_p, 800, 60, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s2-plazo-60', pg_temp.cronograma(800, 60, CURRENT_DATE));
-    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2 (CP-08): plazo 60 aceptado');
-    v_p60 := (v->>'prestamo_id')::uuid;
-
-    PERFORM pg_temp.assert(
-        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = v_p60) = 60,
-        'S2: 60 cuotas para plazo 60');
+    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
+        'S2: plazo 60 -> PLAZO_INVALIDO (solo 30 días)');
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -246,8 +248,8 @@ BEGIN
     v_p := pg_temp.crear_prestatario('15151515');
     v_plazo := (SELECT id FROM public.sucursales WHERE codigo='TRU');
 
-    v := public.originar_prestamo(v_p, 2500.00, 12, v_plazo,
-        CURRENT_DATE, NULL, 'hu05-s5-feliz', pg_temp.cronograma(2500.00, 12, CURRENT_DATE));
+    v := public.originar_prestamo(v_p, 2500.00, 1, v_plazo,
+        CURRENT_DATE, NULL, 'hu05-s5-feliz', pg_temp.cronograma(2500.00, 1, CURRENT_DATE));
     PERFORM pg_temp.assert((v->>'ok')::boolean AND NOT (v->>'idempotente')::boolean,
         'S5: originación ok, no idempotente');
 
@@ -262,10 +264,10 @@ BEGIN
         (SELECT fecha_originacion FROM public.prestamos WHERE id = (v->>'prestamo_id')::uuid) = CURRENT_DATE,
         'S5: fecha_originacion registrada (RN-16)');
 
-    -- Cronograma: 12 cuotas PENDIENTE, sumas coherentes.
+    -- Cronograma: 1 cuota PENDIENTE, sumas coherentes.
     PERFORM pg_temp.assert(
-        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = (v->>'prestamo_id')::uuid) = 12,
-        'S5: 12 cuotas');
+        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = (v->>'prestamo_id')::uuid) = 1,
+        'S5: 1 cuota (30 días)');
     PERFORM pg_temp.assert(
         (SELECT abs(sum(capital_programado) - 2500.00) FROM public.cuotas
          WHERE prestamo_id = (v->>'prestamo_id')::uuid) < 0.01,
@@ -296,15 +298,15 @@ DO $$
 DECLARE v_p uuid; v JSONB; v2 JSONB; v_prestamo uuid; v_cron jsonb;
 BEGIN
     v_p := pg_temp.crear_prestatario('14141414');
-    v_cron := pg_temp.cronograma(1500.00, 6, CURRENT_DATE);
+    v_cron := pg_temp.cronograma(1500.00, 1, CURRENT_DATE);
 
-    v := public.originar_prestamo(v_p, 1500.00, 6, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+    v := public.originar_prestamo(v_p, 1500.00, 1, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s6-idem-key', v_cron);
     PERFORM pg_temp.assert((v->>'ok')::boolean AND NOT (v->>'idempotente')::boolean,
         'S6: primer envío crea el préstamo');
     v_prestamo := (v->>'prestamo_id')::uuid;
 
-    v2 := public.originar_prestamo(v_p, 1500.00, 6, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+    v2 := public.originar_prestamo(v_p, 1500.00, 1, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s6-idem-key', v_cron);
     PERFORM pg_temp.assert((v2->>'ok')::boolean AND (v2->>'idempotente')::boolean,
         'S6 (CP-28): segundo envío idempotente');
@@ -314,7 +316,7 @@ BEGIN
         (SELECT count(*) FROM public.prestamos WHERE idempotency_key = 'hu05-s6-idem-key') = 1,
         'S6 (CP-28): un solo préstamo para la clave');
     PERFORM pg_temp.assert(
-        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = v_prestamo) = 6,
+        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = v_prestamo) = 1,
         'S6 (CP-28): las cuotas no se duplican');
 END $$;
 
@@ -326,11 +328,11 @@ DECLARE v_p uuid; v JSONB; v_cron jsonb;
 BEGIN
     v_p := pg_temp.crear_prestatario('13131313');
     -- Ocupa el 100 % del cupo con una reserva HU-04 directa (sin cuotas).
-    PERFORM public.reservar_cupo(v_p, 10000.00, 24,
+    PERFORM public.reservar_cupo(v_p, 10000.00, 1,
         (SELECT id FROM public.sucursales WHERE codigo='TRU'), NULL, 'hu05-s7-cupo-full');
 
-    v_cron := pg_temp.cronograma(500.00, 6, CURRENT_DATE);
-    v := public.originar_prestamo(v_p, 500.00, 6, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+    v_cron := pg_temp.cronograma(500.00, 1, CURRENT_DATE);
+    v := public.originar_prestamo(v_p, 500.00, 1, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s7-rechazado', v_cron);
     PERFORM pg_temp.assert(
         NOT (v->>'ok')::boolean AND v->>'motivo' = 'CUPO_INSUFICIENTE',

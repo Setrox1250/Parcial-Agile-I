@@ -9,6 +9,9 @@ import EmpresaPage from './pages/empresa/EmpresaPage'
 import ConsultaPage from './pages/consulta/ConsultaPage'
 import DesembolsosPage from './pages/desembolsos/DesembolsosPage'
 import CobranzasPage from './pages/cobranzas/CobranzasPage'
+import CarteraPage from './pages/cartera/CarteraPage'
+import ComprobantePage from './pages/documentos/ComprobantePage'
+import ContratoPage from './pages/documentos/ContratoPage'
 import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
 import './App.css'
@@ -45,6 +48,30 @@ function App() {
             element={
               <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
                 <CobranzasPage registro />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/cartera"
+            element={
+              <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
+                <CarteraPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/comprobantes/:pagoId"
+            element={
+              <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
+                <ComprobantePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/contratos/:prestamoId"
+            element={
+              <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
+                <ContratoPage />
               </RequireRole>
             }
           />

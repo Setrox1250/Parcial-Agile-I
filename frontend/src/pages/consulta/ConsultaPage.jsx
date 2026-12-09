@@ -14,6 +14,8 @@ const MOTIVOS_BLOQUEO = {
   MOROSO: 'El prestatario tiene cuotas vencidas en mora.',
   EXTRAJUDICIAL: 'Tiene un expediente de cobranza extrajudicial abierto.',
   BLOQUEADO_INCIDENCIA_IDENTIDAD: 'Tiene una incidencia de identidad pendiente.',
+  BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA:
+    'Representante de una empresa con crédito vigente: no puede tomar un préstamo personal.',
   BLOQUEADO_REPRESENTACION_EMPRESA:
     'Empresa sin representante con DNI validado y facultades comprobadas.',
   BLOQUEADO_AUDITADO: 'La ficha está bloqueada por decisión autorizada.',
@@ -39,7 +41,7 @@ function badgeCuota(estado) {
 }
 
 function PrestamoFila({ prestamo, expandido, onAlternar, onCobrar }) {
-  const { sucursal, principal, plazoMeses, tea, fechaOriginacion, estado, desembolso } = prestamo
+  const { sucursal, principal, tea, fechaOriginacion, estado, desembolso } = prestamo
   const cuotas = prestamo.cuotas ?? []
   const pagos = prestamo.pagos ?? []
   const interesTotal = cuotas.reduce((total, cuota) => total + Number(cuota.interesProgramado ?? 0), 0)
@@ -53,7 +55,7 @@ function PrestamoFila({ prestamo, expandido, onAlternar, onCobrar }) {
         <td className="consulta-expandir" aria-hidden="true">{expandido ? '▾' : '▸'}</td>
         <td>{sucursal ?? '—'}</td>
         <td><strong>{soles(principal)}</strong></td>
-        <td>{plazoMeses} m</td>
+        <td>30 días</td>
         <td>{(Number(tea) * 100).toFixed(2)} %</td>
         <td>{String(fechaOriginacion ?? '').slice(0, 10)}</td>
         <td>{estado}</td>

@@ -4,6 +4,7 @@ import {
   esUuid,
   parseMonto,
   parsePlazo,
+  parsePlazoCuerpo,
   parseFecha,
   parseCuerpoOriginacion,
   parseCuerpoPreview,
@@ -22,12 +23,17 @@ Deno.test('CP-09: montos', () => {
   assertEquals(parseMonto('250.50').monto, 250.5);
 });
 
-Deno.test('CP-08: plazos', () => {
-  assertEquals(parsePlazo(0).error !== null, true);
-  assertEquals(parsePlazo(61).error !== null, true);
+Deno.test('CP-08 (lineamiento 12/2026): el plazo es solo de 30 días', () => {
   assertEquals(parsePlazo(1).plazo, 1);
-  assertEquals(parsePlazo(60).plazo, 60);
-  assertEquals(parsePlazo(12.5).error !== null, true, 'entero');
+  assertEquals(parsePlazo(undefined).plazo, 1, 'sin plazo = 30 días');
+  for (const invalido of [0, 2, 12, 60, 61, 12.5, -1, 'abc']) {
+    assertEquals(parsePlazo(invalido).error !== null, true, `plazo ${invalido} rechazado`);
+  }
+  assertEquals(parsePlazoCuerpo({ plazoDias: 30 }).plazo, 1);
+  assertEquals(parsePlazoCuerpo({ plazoDias: 30, plazoMeses: 1 }).plazo, 1);
+  assertEquals(parsePlazoCuerpo({ plazoDias: 60 }).error !== null, true);
+  assertEquals(parsePlazoCuerpo({ plazoDias: 90 }).error !== null, true);
+  assertEquals(parsePlazoCuerpo({ plazoMeses: 6 }).error !== null, true);
 });
 
 Deno.test('fechas de originación', () => {
@@ -47,7 +53,7 @@ Deno.test('cuerpo de originación', () => {
   const base = {
     prestatarioId: UUID,
     monto: 1500,
-    plazoMeses: 12,
+    plazoDias: 30,
     idempotencyKey: 'clave-12345678',
   };
 
@@ -76,11 +82,14 @@ Deno.test('cuerpo de preview', () => {
   assertEquals(ok.datos.plazo, 1);
   assertEquals(parseCuerpoPreview({ monto: -1, plazoMeses: 1 }).error !== null, true);
   assertEquals(parseCuerpoPreview({ monto: 100, plazoMeses: 61 }).error !== null, true);
+  assertEquals(parseCuerpoPreview({ monto: 100, plazoDias: 30 }).datos.plazo, 1);
+  assertEquals(parseCuerpoOriginacion({ prestatarioId: UUID, monto: 100, plazoMeses: 12, idempotencyKey: 'clave-12345678' }, false).error !== null, true, 'originar a 12 meses se rechaza');
 });
 
 Deno.test('motivos → status HTTP', () => {
   assertEquals(statusDeMotivo('CUPO_INSUFICIENTE'), 409);
   assertEquals(statusDeMotivo('MOROSO'), 409);
+  assertEquals(statusDeMotivo('BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA'), 409);
   assertEquals(statusDeMotivo('PRESTATARIO_INEXISTENTE'), 404);
   assertEquals(statusDeMotivo('MONTO_INVALIDO'), 400);
   assertEquals(statusDeMotivo('CRONOGRAMA_INVALIDO'), 400);

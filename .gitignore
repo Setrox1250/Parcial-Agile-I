@@ -31,6 +31,9 @@ supabase/.branches/
 
 # Documentación
 docs/
+!docs/
+docs/*
+!docs/GUIA_PRUEBAS_SPRINT_01.md
 
 # Artefactos de pruebas E2E (Playwright MCP)
 .playwright-mcp/

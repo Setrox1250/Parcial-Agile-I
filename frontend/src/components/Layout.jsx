@@ -18,6 +18,7 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
+        { a: '/cartera', texto: 'Cartera', icono: '▤' },
         { a: '/desembolsos', texto: 'Desembolsos', icono: '↗' },
         { a: '/cobranzas', texto: 'Cobranza', icono: '◌' },
         { a: '/mora', texto: 'Mora', icono: '!' },
@@ -44,6 +45,7 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
+        { a: '/cartera', texto: 'Cartera', icono: '▤' },
         { a: '/desembolsos', texto: 'Desembolsos', icono: '↗' },
         { a: '/cobranzas', texto: 'Cobranza', icono: '◌' },
         { a: '/mora', texto: 'Mora', icono: '!' },

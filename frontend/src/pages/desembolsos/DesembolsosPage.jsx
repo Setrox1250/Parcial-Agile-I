@@ -144,7 +144,7 @@ export default function DesembolsosPage() {
                       {p.prestatario?.documento ?? '—'}
                     </td>
                     <td>S/ {soles(p.principal)}</td>
-                    <td>{p.plazoMeses} m</td>
+                    <td>30 días</td>
                     <td>{p.interesTotal == null ? 'Cronograma no disponible' : <>S/ {soles(p.interesTotal)} <small>(TEA 30 %)</small></>}</td>
                     <td>{p.sucursal ?? '—'}</td>
                     <td>{fecha(p.creadoEn)}</td>

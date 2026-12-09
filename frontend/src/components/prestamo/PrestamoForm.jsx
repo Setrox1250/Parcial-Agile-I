@@ -10,14 +10,16 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { hoyLocal } from '../../utils/dinero.js'
 import './prestamo.css'
 
+const PLAZO_DIAS = 30
+
 const PASOS = [
-  { titulo: 'Condiciones', descripcion: 'Monto, plazo y fecha' },
+  { titulo: 'Condiciones', descripcion: 'Monto y fecha (plazo fijo: 30 días)' },
   { titulo: 'Cronograma', descripcion: 'Revisar y confirmar' },
 ]
 
 // Formulario de originación (HU-05 5.4) en dos pasos: condiciones y
 // confirmación del cronograma, con retorno al paso anterior y un único botón
-// de confirmación. Monto PEN, plazo 1..60, fecha de hoy y TEA 30 % fija.
+// de confirmación. Monto PEN, plazo fijo de 30 días (una sola cuota), fecha de hoy y TEA 30 % fija.
 // ADMIN elige sucursal (RN-30).
 export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const { usuario } = useAuth()
@@ -25,7 +27,6 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
 
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
-  const [plazo, setPlazo] = useState('')
   const [fecha, setFecha] = useState(hoyLocal())
   const [sucursalId, setSucursalId] = useState('')
   const [sucursales, setSucursales] = useState([])
@@ -67,11 +68,6 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       nuevos.monto = 'El monto no puede exceder S/ 10000.00 (cupo global).'
     }
 
-    const plazoNum = Number(plazo)
-    if (!plazo || !Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60) {
-      nuevos.plazo = 'El plazo debe estar entre 1 y 60 meses.'
-    }
-
     const hoy = hoyLocal()
     if (!fecha || fecha < hoy) {
       nuevos.fecha = 'La fecha de originación no puede ser anterior a hoy.'
@@ -94,7 +90,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     setCargandoPreview(true)
     const respuesta = await previewCronograma({
       monto: Number(monto),
-      plazoMeses: Number(plazo),
+      plazoDias: PLAZO_DIAS,
       fechaOriginacion: fecha,
     })
     setCargandoPreview(false)
@@ -113,7 +109,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       const respuesta = await originarPrestamo({
         prestatarioId,
         monto: Number(monto),
-        plazoMeses: Number(plazo),
+        plazoDias: PLAZO_DIAS,
         fechaOriginacion: fecha,
         sucursalId: esAdmin ? sucursalId : undefined,
         idempotencyKey: crypto.randomUUID(),
@@ -133,7 +129,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         mensaje: respuesta.data?.idempotente
           ? 'Este préstamo ya había sido registrado con la misma clave (idempotente).'
           : prestamo
-            ? `Se originó un préstamo por ${prestamo.principal} en ${prestamo.plazoMeses} cuotas (estado ${prestamo.estado}).`
+            ? `Se originó un préstamo por ${prestamo.principal} a 30 días (una sola cuota) (estado ${prestamo.estado}).`
             : 'El préstamo se originó correctamente.',
       })
       onOrigenExitoso?.()
@@ -151,7 +147,6 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   function reiniciar() {
     setDialogo(null)
     setMonto('')
-    setPlazo('')
     setPreview(null)
     setErrores({})
     setPaso('datos')
@@ -196,23 +191,11 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             hint="Principal > 0 sin mínimo comercial; máximo S/ 10000.00 (cupo global)."
           />
 
-          <CampoTexto
-            id="plazo"
-            etiqueta="Plazo (meses)"
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="60"
-            placeholder="12"
-            value={plazo}
-            onChange={(e) => {
-              setPlazo(e.target.value)
-              invalidarPreview()
-            }}
-            disabled={bloqueado}
-            error={errores.plazo}
-            hint="Entre 1 y 60 cuotas mensuales."
-          />
+          <div className="campo-fijo">
+            <span className="campo-fijo-etiqueta">Plazo</span>
+            <strong>30 días · una sola cuota</strong>
+            <small>El plazo es fijo: a mayor plazo, mayores intereses.</small>
+          </div>
 
           <CampoTexto
             id="fecha"

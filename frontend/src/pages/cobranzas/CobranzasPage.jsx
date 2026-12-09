@@ -8,6 +8,8 @@ import { normalizarPrestamo } from '../../utils/cobranza.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
+const MEDIOS = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia', PASARELA: 'Tarjeta (Culqi)' }
+
 const ESTADOS = {
   PENDIENTE_VERIFICACION: 'Pendiente de verificación',
   CONFIRMADO: 'Confirmado',
@@ -56,8 +58,8 @@ export default function CobranzasPage({ registro = false }) {
       tipo: 'confirmacion',
       titulo: confirma ? 'Confirmar abono' : 'Rechazar abono',
       mensaje: confirma
-        ? `Se confirmará la transferencia de ${PEN.format(pago.monto)} y el saldo del préstamo se actualizará.`
-        : `Se rechazará la transferencia de ${PEN.format(pago.monto)}; el pago no reducirá saldo.`,
+        ? `Se confirmará el abono de ${PEN.format(pago.monto)} y el saldo del préstamo se actualizará.`
+        : `Se rechazará el abono de ${PEN.format(pago.monto)}; el pago no reducirá saldo.`,
       textoAceptar: confirma ? 'Confirmar abono' : 'Rechazar',
       textoCancelar: 'Cancelar',
       onAceptar: async () => {
@@ -115,8 +117,8 @@ export default function CobranzasPage({ registro = false }) {
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            El efectivo se confirma al registrarlo; la transferencia queda pendiente de verificación
-            del abono (RN-23).
+            Efectivo y tarjeta se confirman al registrarlos; Yape y transferencia quedan pendientes de
+            verificación del abono (RN-23). Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -130,11 +132,11 @@ export default function CobranzasPage({ registro = false }) {
       </div>
 
       <div className="tarjeta cola-operativa">
-        <div className="cola-operativa-cabecera"><div><p className="tarjeta-eyebrow">VALIDACIÓN</p><h2>Transferencias por verificar</h2></div><span>El saldo cambia solo al confirmar</span></div>
+        <div className="cola-operativa-cabecera"><div><p className="tarjeta-eyebrow">VALIDACIÓN</p><h2>Yape y transferencias por verificar</h2></div><span>El saldo cambia solo al confirmar</span></div>
         {cargando ? (
           <p className="cargando">Cargando…</p>
         ) : pendientes.length === 0 ? (
-          <p className="cargando">Sin transferencias pendientes de verificación.</p>
+          <p className="cargando">Sin pagos por Yape o transferencia pendientes de verificación.</p>
         ) : (
           <TablaDatos
             filas={pendientes}
@@ -146,7 +148,7 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{fecha(p.registradoEn)}</td>
                   <td>{p.prestatario?.nombre ?? '—'}</td>
                   <td>{PEN.format(p.monto)}</td>
-                  <td>{p.referencia ?? '—'}</td>
+                  <td>{p.medio === 'YAPE' ? 'Yape · ' : ''}{p.referencia ?? '—'}</td>
                   <td>
                     <button
                       type="button"
@@ -178,11 +180,11 @@ export default function CobranzasPage({ registro = false }) {
         ) : (
           <TablaDatos
             filas={recientes}
-            columnas={['Registrado', 'Prestatario', 'Monto', 'Medio', 'Estado', 'Confirmado', 'Imputado']}
+            columnas={['Registrado', 'Prestatario', 'Monto', 'Medio', 'Estado', 'Confirmado', 'Imputado', 'Comprobante']}
             clave={(p) => p.id}
             buscarEn={(p) => `${p.prestatario?.nombre ?? ''} ${p.referencia ?? ''} ${p.monto} ${ESTADOS[p.estado] ?? p.estado}`}
             filtros={[
-              { id: 'medio', etiqueta: 'Medio', todas: 'Todos los medios', opciones: [{ valor: 'EFECTIVO', etiqueta: 'Efectivo' }, { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' }], coincide: (p, valor) => p.medio === valor },
+              { id: 'medio', etiqueta: 'Medio', todas: 'Todos los medios', opciones: [{ valor: 'EFECTIVO', etiqueta: 'Efectivo' }, { valor: 'YAPE', etiqueta: 'Yape' }, { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' }, { valor: 'PASARELA', etiqueta: 'Tarjeta (Culqi)' }], coincide: (p, valor) => p.medio === valor },
               { id: 'estado', etiqueta: 'Estado', opciones: Object.entries(ESTADOS).map(([valor, etiqueta]) => ({ valor, etiqueta })), coincide: (p, valor) => p.estado === valor },
             ]}
             renderFila={(p) => (
@@ -191,7 +193,7 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{p.prestatario?.nombre ?? '—'}</td>
                   <td>{PEN.format(p.monto)}</td>
                   <td>
-                    {p.medio === 'EFECTIVO' ? 'Efectivo' : 'Transferencia'}
+                    {MEDIOS[p.medio] ?? p.medio}
                     {p.referencia ? ` (${p.referencia})` : ''}
                   </td>
                   <td>
@@ -199,13 +201,18 @@ export default function CobranzasPage({ registro = false }) {
                   </td>
                   <td>{fecha(p.confirmadoEn)}</td>
                   <td>{p.imputadoEn ? fecha(p.imputadoEn) : 'Por imputar'}</td>
+                  <td>
+                    {p.imputadoEn && p.estado === 'CONFIRMADO' ? (
+                      <button type="button" className="btn btn-secundario" onClick={() => navegar(`/comprobantes/${p.id}`)}>Ver</button>
+                    ) : '—'}
+                  </td>
                 </tr>
             )}
           />
         )}
         <p className="cargando">
-          Los cobros confirmados se distribuyen entre capital e intereses en orden de vencimiento.
-          Las transferencias pendientes no reducen el saldo hasta que se verifique el abono.
+          Los cobros confirmados se aplican primero a la mora y luego a capital e intereses.
+          Los pagos por Yape o transferencia pendientes no reducen el saldo hasta que se verifique el abono.
         </p>
       </div>
 

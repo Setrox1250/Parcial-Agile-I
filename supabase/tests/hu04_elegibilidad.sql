@@ -124,7 +124,7 @@ BEGIN
     v := public.evaluar_elegibilidad(v_p, 0);
     PERFORM pg_temp.assert(v->>'motivo' = 'MONTO_INVALIDO', 'S2: monto 0 -> MONTO_INVALIDO (RN-08)');
 
-    v_r := public.reservar_cupo(v_p, 10000.00, 24,
+    v_r := public.reservar_cupo(v_p, 10000.00, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'TRU'), NULL, 'hu04-s2-10000');
     PERFORM pg_temp.assert((v_r->>'ok')::boolean, 'S2: reservar 10 000.00 en TRU -> ok');
     v_prestamo := (v_r->>'prestamo_id')::uuid;
@@ -144,7 +144,7 @@ DO $$
 DECLARE v_p uuid; v JSONB;
 BEGIN
     v_p := pg_temp.crear_prestatario('88888888');
-    PERFORM public.reservar_cupo(v_p, 9999.99, 12,
+    PERFORM public.reservar_cupo(v_p, 9999.99, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'CHI'), NULL, 'hu04-s3-999999');
 
     v := public.evaluar_elegibilidad(v_p, 0.01);
@@ -162,12 +162,12 @@ DECLARE v_p uuid; v_r1 JSONB; v_r2 JSONB; v_l JSONB; v_prestamo uuid; v_n int;
 BEGIN
     v_p := pg_temp.crear_prestatario('77777777');
 
-    v_r1 := public.reservar_cupo(v_p, 1000, 6,
+    v_r1 := public.reservar_cupo(v_p, 1000, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'CBO'), NULL, 'hu04-s4-idem');
     PERFORM pg_temp.assert((v_r1->>'ok')::boolean, 'S4: primera reserva ok');
     v_prestamo := (v_r1->>'prestamo_id')::uuid;
 
-    v_r2 := public.reservar_cupo(v_p, 1000, 6,
+    v_r2 := public.reservar_cupo(v_p, 1000, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'TUM'), NULL, 'hu04-s4-idem');
     PERFORM pg_temp.assert((v_r2->>'ok')::boolean AND (v_r2->>'idempotente')::boolean,
         'S4: reenvío con misma idempotency_key -> ok idempotente');
@@ -182,7 +182,7 @@ BEGIN
         'S4 (CA-17): liberar reserva -> ANULADO_SIN_DESEMBOLSO');
     PERFORM pg_temp.assert(public.calcular_exposicion(v_p) = 0, 'S4: liberación devuelve cupo a 0');
 
-    v_r1 := public.reservar_cupo(v_p, 500, 3,
+    v_r1 := public.reservar_cupo(v_p, 500, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'CBO'), NULL, 'hu04-s4-activo');
     v_prestamo := (v_r1->>'prestamo_id')::uuid;
     -- Simula desembolso (transición que hará HU-06) para probar el rechazo.
@@ -209,7 +209,7 @@ BEGIN
 
     v := public.evaluar_elegibilidad(v_p, 100);
     PERFORM pg_temp.assert((v->>'elegible')::boolean, 'S5: primer préstamo de NUEVO -> elegible (RN-14)');
-    PERFORM public.reservar_cupo(v_p, 100, 6,
+    PERFORM public.reservar_cupo(v_p, 100, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'PIU'), NULL, 'hu04-s5-100');
 
     v := public.evaluar_elegibilidad(v_p, NULL);
@@ -376,9 +376,9 @@ DECLARE v_p uuid; v JSONB;
 BEGIN
     v_p := pg_temp.crear_prestatario('22222222');
 
-    PERFORM public.reservar_cupo(v_p, 6000, 24,
+    PERFORM public.reservar_cupo(v_p, 6000, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'TRU'), NULL, 'hu04-s10-tru');
-    PERFORM public.reservar_cupo(v_p, 4000, 12,
+    PERFORM public.reservar_cupo(v_p, 4000, 1,
         (SELECT id FROM public.sucursales WHERE codigo = 'PIU'), NULL, 'hu04-s10-piu');
 
     PERFORM pg_temp.assert(public.calcular_exposicion(v_p) = 10000.00,

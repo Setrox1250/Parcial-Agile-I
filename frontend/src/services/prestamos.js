@@ -3,11 +3,11 @@ import { llamarFuncion } from './supabase.js'
 // Originación de préstamos con cronograma (HU-05).
 //
 // Contrato:
-//   previewCronograma({ monto, plazoMeses, fechaOriginacion }) →
+//   previewCronograma({ monto, plazoDias = 30, fechaOriginacion }) →
 //     { ok: true, data: { tea, monto, plazoMeses, fechaOriginacion,
 //                         cuotas: [{ numero, vencimiento, capital, interes,
 //                                     total }], totalAPagar } }
-//   originarPrestamo({ prestatarioId, monto, plazoMeses, fechaOriginacion,
+//   originarPrestamo({ prestatarioId, monto, plazoDias = 30, fechaOriginacion,
 //                      sucursalId, idempotencyKey }) →
 //     { ok: true, data: { prestamo, cuotas, idempotente } }
 //     { ok: false, error: { code, message } }
@@ -33,12 +33,12 @@ function mapearError(error) {
   return fallo('FALLO_RED', 'No se pudo contactar al servicio de préstamos.')
 }
 
-export async function previewCronograma({ monto, plazoMeses, fechaOriginacion }) {
+export async function previewCronograma({ monto, plazoDias = 30, fechaOriginacion }) {
   try {
     const cuerpo = await llamarFuncion('prestamos', {
       method: 'POST',
       path: '/preview',
-      body: { monto, plazoMeses, fechaOriginacion },
+      body: { monto, plazoDias, fechaOriginacion },
     })
     if (cuerpo?.preview) return { ok: true, data: cuerpo.preview }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de préstamos.')
@@ -50,7 +50,7 @@ export async function previewCronograma({ monto, plazoMeses, fechaOriginacion })
 export async function originarPrestamo({
   prestatarioId,
   monto,
-  plazoMeses,
+  plazoDias = 30,
   fechaOriginacion,
   sucursalId,
   idempotencyKey,
@@ -58,7 +58,7 @@ export async function originarPrestamo({
   try {
     const cuerpo = await llamarFuncion('prestamos', {
       method: 'POST',
-      body: { prestatarioId, monto, plazoMeses, fechaOriginacion, sucursalId, idempotencyKey },
+      body: { prestatarioId, monto, plazoDias, fechaOriginacion, sucursalId, idempotencyKey },
     })
     if (cuerpo?.prestamo) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de préstamos.')

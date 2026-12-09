@@ -64,7 +64,7 @@ LANGUAGE plpgsql AS $$
 DECLARE v_r JSONB; v_p uuid;
 BEGIN
     v_p := pg_temp.crear_prestatario(p_dni);
-    v_r := public.reservar_cupo(v_p, p_monto, 12,
+    v_r := public.reservar_cupo(v_p, p_monto, 1,
         (SELECT id FROM public.sucursales WHERE codigo = p_sucursal), NULL, p_clave);
     IF NOT (v_r->>'ok')::boolean THEN
         RAISE EXCEPTION 'FALLO: la reserva de prueba falló (%)', v_r->>'motivo';
