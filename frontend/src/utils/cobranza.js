@@ -12,7 +12,10 @@ export function normalizarCuotas(cuotas = []) {
     const montoProgramado = Number(c.montoProgramado ?? c.totalProgramado ?? 0)
     const montoAbonado = Number(c.montoAbonado ?? c.abonado ?? 0)
     const saldo = Math.max(0, Math.round((montoProgramado - montoAbonado) * 100) / 100)
-    const estado = saldo <= 0.005
+    // Mora de 1 % diario calculada por el servidor (0 si la cuota no está vencida).
+    const mora = Math.max(0, Math.round(Number(c.mora ?? 0) * 100) / 100)
+    const totalAdeudado = Math.round((saldo + mora) * 100) / 100
+    const estado = totalAdeudado <= 0.005
       ? 'PAGADA'
       : String(c.vencimiento ?? '').slice(0, 10) < hoyLima()
         ? 'VENCIDA'
@@ -25,6 +28,8 @@ export function normalizarCuotas(cuotas = []) {
       montoProgramado,
       montoAbonado,
       saldo,
+      mora,
+      totalAdeudado,
       estado,
     }
   })

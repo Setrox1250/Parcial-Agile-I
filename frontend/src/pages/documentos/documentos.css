@@ -1,0 +1,20 @@
+.documento { background: #fff; color: #111; max-width: 800px; margin: 0 auto; padding: 2rem 2.5rem; border: 1px solid #d3dae4; border-radius: .5rem; line-height: 1.5; }
+.documento h1 { font-size: 1.35rem; text-align: center; margin: 0 0 .25rem; }
+.documento h2 { font-size: 1rem; margin: 1.25rem 0 .35rem; }
+.documento .doc-sub { text-align: center; color: #4b5563; margin: 0 0 1.25rem; }
+.documento table { width: 100%; border-collapse: collapse; margin: .5rem 0; }
+.documento th, .documento td { border: 1px solid #cbd2dc; padding: .35rem .6rem; text-align: left; }
+.documento .doc-importe { text-align: right; }
+.documento ol { padding-left: 1.25rem; }
+.documento li { margin-bottom: .4rem; text-align: justify; }
+.doc-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 4rem; text-align: center; }
+.doc-firmas div { border-top: 1px solid #111; padding-top: .35rem; }
+.doc-acciones { display: flex; gap: .75rem; justify-content: center; margin: 1rem 0; }
+.doc-nota { font-size: .8rem; color: #4b5563; text-align: center; margin-top: 1.5rem; }
+
+@media print {
+  body * { visibility: hidden; }
+  .documento, .documento * { visibility: visible; }
+  .documento { position: absolute; inset: 0; border: 0; max-width: none; padding: 0; }
+  .doc-acciones { display: none !important; }
+}

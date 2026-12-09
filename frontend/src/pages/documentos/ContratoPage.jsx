@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { obtenerContrato } from '../../services/documentos.js'
+import { soles } from '../../utils/dinero.js'
+import './documentos.css'
+
+function fechaLarga(iso) {
+  if (!iso) return '—'
+  const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, d)).toLocaleDateString('es-PE', { dateStyle: 'long', timeZone: 'UTC' })
+}
+
+// Contrato de mutuo (préstamo de dinero) a 30 días en una sola cuota.
+// Es un formato base para imprimir y firmar; debe ser revisado por asesoría
+// legal de la institución antes de su uso oficial.
+export default function ContratoPage() {
+  const { prestamoId } = useParams()
+  const navegar = useNavigate()
+  const [c, setC] = useState(null)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    obtenerContrato(prestamoId).then((r) => (r.ok ? setC(r.data) : setError(r.error.message)))
+  }, [prestamoId])
+
+  if (error) return <section className="pagina"><div className="aviso aviso-error">{error}</div><button className="btn btn-secundario" onClick={() => navegar(-1)}>Volver</button></section>
+  if (!c) return <section className="pagina"><p className="cargando">Cargando contrato…</p></section>
+
+  const empresa = c.prestatario.tipo === 'EMPRESA'
+  const tea = `${(c.tea * 100).toFixed(2)} %`
+  const mora = `${(c.tasaMoraDiaria * 100).toFixed(0)} %`
+  const doc = empresa ? 'RUC' : 'DNI'
+
+  return (
+    <section className="pagina">
+      <div className="doc-acciones">
+        <button className="btn" onClick={() => window.print()}>Imprimir contrato</button>
+        <button className="btn btn-secundario" onClick={() => navegar(-1)}>Volver</button>
+      </div>
+      <article className="documento" aria-label="Contrato de préstamo">
+        <h1>CONTRATO DE PRÉSTAMO DE DINERO (MUTUO)</h1>
+        <p className="doc-sub">Sucursal {c.sucursal ?? '—'} · {fechaLarga(c.fechaOriginacion)}</p>
+
+        <p>
+          Conste por el presente documento el contrato de préstamo de dinero que celebran, de una parte, <strong>LA
+          EMPRESA PRESTAMISTA</strong>, a través de su sucursal {c.sucursal ?? '—'}, y de la otra parte{' '}
+          <strong>{c.prestatario.nombre}</strong>, identificado con {doc} N.° <strong>{c.prestatario.documento}</strong>
+          {empresa && c.representante && (
+            <>, debidamente representada por <strong>{c.representante.nombre}</strong>, identificado con DNI N.° {c.representante.documento}</>
+          )}
+          , en adelante <strong>EL PRESTATARIO</strong>, bajo los siguientes términos:
+        </p>
+
+        <h2>Condiciones del préstamo</h2>
+        <table><tbody>
+          <tr><th>Monto del préstamo (capital)</th><td className="doc-importe">{soles(c.principal)}</td></tr>
+          <tr><th>Plazo</th><td>{c.plazoDias} días, en una sola cuota</td></tr>
+          <tr><th>Tasa efectiva anual (TEA)</th><td>{tea}</td></tr>
+          <tr><th>Interés del plazo</th><td className="doc-importe">{soles(c.interes)}</td></tr>
+          <tr><th>Total a pagar</th><td className="doc-importe"><strong>{soles(c.totalAPagar)}</strong></td></tr>
+          <tr><th>Fecha de vencimiento</th><td>{fechaLarga(c.vencimiento)}</td></tr>
+        </tbody></table>
+
+        <h2>Cláusulas</h2>
+        <ol>
+          <li><strong>Objeto.</strong> LA EMPRESA PRESTAMISTA entrega a EL PRESTATARIO la suma de {soles(c.principal)} en calidad de préstamo, que EL PRESTATARIO declara recibir a su entera satisfacción.</li>
+          <li><strong>Plazo y forma de pago.</strong> EL PRESTATARIO devolverá el capital más los intereses, ascendentes a {soles(c.totalAPagar)}, en una sola cuota a los {c.plazoDias} días, el {fechaLarga(c.vencimiento)}. Los pagos podrán efectuarse en efectivo, por Yape, por transferencia bancaria o con tarjeta, y cada pago dará lugar a un comprobante.</li>
+          <li><strong>Intereses.</strong> El préstamo devenga una TEA de {tea}, aplicada al plazo pactado. Por ello el plazo máximo del préstamo es de {c.plazoDias} días y no admite prórroga automática.</li>
+          <li><strong>Mora.</strong> Vencido el plazo sin que se haya pagado la cuota, se aplicará una mora de {mora} diario sobre el saldo vencido. Si EL PRESTATARIO realiza un abono parcial, se detiene el cobro de mora durante el resto de ese mes; al mes siguiente la mora se aplica nuevamente sobre el saldo que quede pendiente.</li>
+          <li><strong>Imputación de pagos.</strong> Todo pago se aplicará primero a la mora, luego al capital y finalmente a los intereses.</li>
+          <li><strong>Cobranza.</strong> En caso de incumplimiento, LA EMPRESA PRESTAMISTA podrá iniciar las acciones de cobranza extrajudicial y judicial que correspondan, siendo de cargo de EL PRESTATARIO los gastos que se generen.</li>
+          <li><strong>Veracidad de datos.</strong> EL PRESTATARIO declara que sus datos de identificación y de contacto son verdaderos y autoriza su tratamiento para la evaluación, el seguimiento y la cobranza del préstamo, conforme a la Ley N.° 29733 de Protección de Datos Personales.</li>
+          {empresa && (
+            <li><strong>Representación.</strong> El representante que suscribe declara contar con facultades suficientes para obligar a la empresa en este contrato.</li>
+          )}
+          <li><strong>Jurisdicción.</strong> Para cualquier controversia las partes se someten a los jueces y tribunales del lugar donde se suscribe este contrato.</li>
+        </ol>
+
+        <p>En señal de conformidad, las partes firman en dos ejemplares el {fechaLarga(c.fechaOriginacion)}.</p>
+
+        <div className="doc-firmas">
+          <div>LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}</div>
+          <div>
+            EL PRESTATARIO<br />{empresa && c.representante ? c.representante.nombre : c.prestatario.nombre}<br />
+            {empresa && c.representante ? `DNI ${c.representante.documento}` : `${doc} ${c.prestatario.documento}`}
+          </div>
+        </div>
+        <p className="doc-nota">Formato base de contrato; debe ser revisado por asesoría legal antes de su uso oficial.</p>
+      </article>
+    </section>
+  )
+}
