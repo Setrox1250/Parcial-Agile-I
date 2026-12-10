@@ -10,8 +10,11 @@ export default function DniForm({ onConsultar, consultando }) {
   const [error, setError] = useState('')
 
   function manejarCambio(evento) {
-    setDni(normalizarDni(evento.target.value))
+    const limpio = normalizarDni(evento.target.value)
+    setDni(limpio)
     if (error) setError('')
+    // Al completar los 8 dígitos se consulta sola, sin pulsar el botón.
+    if (esDniCompleto(limpio) && !consultando) onConsultar(limpio)
   }
 
   function manejarEnvio(evento) {
@@ -33,6 +36,7 @@ export default function DniForm({ onConsultar, consultando }) {
         autoComplete="off"
         placeholder="00000000"
         maxLength={8}
+        autoFocus
         value={dni}
         onChange={manejarCambio}
         disabled={consultando}

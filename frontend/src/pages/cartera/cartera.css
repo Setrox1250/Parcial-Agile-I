@@ -20,3 +20,25 @@
 .campo-fijo { display: flex; flex-direction: column; gap: .15rem; padding: .6rem .8rem; border: 1px dashed #b8c2d1; border-radius: .5rem; }
 .campo-fijo-etiqueta { font-size: .8rem; color: #5b6676; }
 .campo-fijo small { color: #5b6676; }
+
+/* Chips de la leyenda: ahora filtran la tabla al hacer clic. */
+button.cartera-chip { cursor: pointer; font-family: inherit; }
+button.cartera-chip:hover { filter: brightness(.96); }
+.cartera-chip--activo { box-shadow: 0 0 0 2px var(--marca-600, #086c80); }
+.cartera-leyenda { list-style: none; }
+
+/* Fondo por sucursal */
+.cartera-fondos h2 { margin: 0 0 10px; font-size: 1rem; }
+.cartera-fondos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px; }
+.cartera-fondo { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 16px 18px; border-top: 3px solid var(--marca-500, #14869a); }
+.cartera-fondo--propia { border-top-color: var(--naranja, #ee802b); }
+.cartera-fondo header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cartera-fondo-tu { padding: 2px 8px; border-radius: 4px; background: #fdebd9; color: #9a4d0b; font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.cartera-fondo-etiqueta { margin-top: 6px; color: var(--secundario, #526575); font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.cartera-fondo-valor { font-size: 1.6rem; letter-spacing: -.03em; line-height: 1.1; }
+.cartera-fondo-valor--agotado { color: #a74737; }
+.cartera-fondo-barra { height: 6px; margin: 8px 0 6px; overflow: hidden; border-radius: 3px; background: #e6eef1; }
+.cartera-fondo-barra span { display: block; height: 100%; background: var(--marca-500, #14869a); }
+.cartera-fondo dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
+.cartera-fondo dt { color: var(--secundario, #526575); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cartera-fondo dd { margin: 2px 0 0; font-size: .86rem; font-weight: 700; }

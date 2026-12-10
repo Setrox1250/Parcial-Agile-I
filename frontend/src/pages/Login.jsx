@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import logo from '../assets/logo-prestamos.svg'
+import logo from '../assets/logo-prestamos.png'
 
 export default function Login() {
   const { usuario, cargando, entrar } = useAuth()
@@ -10,6 +10,7 @@ export default function Login() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [claveVisible, setClaveVisible] = useState(false)
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
 
@@ -32,69 +33,89 @@ export default function Login() {
   }
 
   return (
-    <div className="login-pantalla">
-      <aside className="login-presentacion" aria-label="Presentación de Préstamos">
-        <div className="login-marca">
-          <img src={logo} alt="Préstamos" />
-          <span>Préstamos</span>
+    <main className="acceso">
+      <div className="acceso-portada">
+        <span className="acceso-senal" aria-hidden="true" />
+        <img className="acceso-mascota" src={logo} alt="" aria-hidden="true" />
+        <div className="acceso-portada-interior">
+          <div className="acceso-logotipo">
+            <img src={logo} alt="" />
+            <div>
+              Préstamos
+              <small>Operaciones multisucursal</small>
+            </div>
+          </div>
+
+          <div>
+            <h1 className="acceso-titular">
+              <span>Cartera</span>
+              <span className="acento">al día</span>
+            </h1>
+            <p className="acceso-bajada">
+              Originación, desembolsos, cobranza y mora de cada sucursal, en un solo lugar.
+            </p>
+          </div>
         </div>
-        <div className="login-presentacion-contenido">
-          <p className="login-eyebrow">OPERACIONES FINANCIERAS</p>
-          <h1>Una operación clara en cada etapa del crédito.</h1>
-          <p>Gestiona originación, desembolsos y cartera desde un entorno seguro y multisucursal.</p>
-          <ul className="login-beneficios">
-            <li><span aria-hidden="true">✓</span> Expedientes y cupo en un solo lugar</li>
-            <li><span aria-hidden="true">✓</span> Trazabilidad en cada operación</li>
-            <li><span aria-hidden="true">✓</span> Control por rol y sucursal</li>
-          </ul>
+      </div>
+
+      <section className="acceso-panel" aria-labelledby="acceso-titulo">
+        <div className="acceso-contenido">
+          <div className="acceso-intro">
+            <h2 id="acceso-titulo">Inicia sesión</h2>
+            <p>Accede con la cuenta que te dio tu administrador.</p>
+          </div>
+
+          <div>
+            <form className="acceso-form" onSubmit={enviar} aria-busy={enviando}>
+              <div>
+                <label htmlFor="email">Correo electrónico</label>
+                <div className="acceso-campo">
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="password">Contraseña</label>
+                <div className="acceso-campo">
+                  <input
+                    id="password"
+                    type={claveVisible ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="acceso-ver"
+                    aria-controls="password"
+                    aria-label={claveVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    onClick={() => setClaveVisible((v) => !v)}
+                  >
+                    {claveVisible ? 'Ocultar' : 'Ver'}
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" className="acceso-ingresar" disabled={enviando}>
+                <span>{enviando ? 'Ingresando…' : 'Ingresar'}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+
+              {error && <p role="alert" className="acceso-error">{error}</p>}
+            </form>
+
+            <p className="acceso-ayuda">¿Problemas de acceso? Contacta a tu administrador.</p>
+          </div>
         </div>
-        <p className="login-pie-presentacion">Gestión financiera · Perú</p>
-      </aside>
-
-      <main className="login-panel">
-        <form className="login-tarjeta" onSubmit={enviar}>
-          <div className="login-marca-mobile">
-            <img src={logo} alt="Préstamos" />
-            <span>Préstamos</span>
-          </div>
-          <p className="login-eyebrow">ACCESO SEGURO</p>
-          <h2>Bienvenido de nuevo</h2>
-          <p className="login-subtitulo">Ingresa con las credenciales proporcionadas por tu administrador.</p>
-
-          <div className="login-campo">
-            <label htmlFor="email">Correo corporativo</label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="username"
-              placeholder="nombre@empresa.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="login-campo">
-            <label htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Ingresa tu contraseña"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-
-          {error && <div className="aviso aviso-error">{error}</div>}
-
-          <button type="submit" className="btn login-enviar" disabled={enviando}>
-            {enviando ? 'Verificando acceso…' : 'Ingresar al sistema'}
-          </button>
-          <p className="login-ayuda">¿Necesitas acceso? Contacta al administrador de tu sucursal.</p>
-        </form>
-      </main>
-    </div>
+      </section>
+    </main>
   )
 }

@@ -19,6 +19,7 @@ const MOTIVOS = {
     'Es representante de una empresa con un crédito vigente: no puede tomar un préstamo personal mientras la empresa tenga uno.',
   BLOQUEADO_AUDITADO: 'La ficha del prestatario está bloqueada por decisión autorizada.',
   CUPO_INSUFICIENTE: 'La exposición global alcanza el límite de S/ 10 000.00 por prestatario.',
+  FONDOS_INSUFICIENTES_SUCURSAL: 'La sucursal no tiene fondo disponible para este monto.',
   MONTO_INVALIDO: 'El monto solicitado debe ser mayor que cero.',
   PRESTATARIO_NO_ENCONTRADO: 'No existe la ficha del prestatario consultado.',
 }

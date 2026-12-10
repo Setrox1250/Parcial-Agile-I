@@ -1,64 +1,93 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import logo from '../assets/logo-prestamos.svg'
+import logo from '../assets/logo-prestamos.png'
+
+// Iconos de trazo (24x24). Se dibujan en línea para no depender de librerías.
+const ICONOS = {
+  '/': 'M3 11.5 12 4l9 7.5M5 10v10h14V10M10 20v-6h4v6',
+  '/identidad': 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
+  '/empresa': 'M4 21V5l8-2v18M12 8h8v13M4 21h16M8 8h1M8 12h1M8 16h1M16 12h1M16 16h1',
+  '/consulta': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
+  '/cartera': 'M4 6h16M4 12h16M4 18h10',
+  '/desembolsos': 'M7 17 17 7M9 7h8v8',
+  '/cobranzas': 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 0V6a2 2 0 0 1 2-2h12M16 14h2',
+  '/mora': 'M12 4 2.5 20h19L12 4Zm0 6v5m0 3h.01',
+  '/auditoria': 'M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.5 8-9V6l-8-3Zm-3 9 2 2 4-4',
+  '/usuarios': 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM21 19v-1a4 4 0 0 0-3-3.9M15 4.2a3 3 0 0 1 0 5.6',
+  buscar: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm9 3-4.5-4.5',
+  salir: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  cerrar: 'M6 6l12 12M18 6 6 18',
+}
+
+function Icono({ nombre }) {
+  return (
+    <svg className="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONOS[nombre] ?? ICONOS['/cartera']} />
+    </svg>
+  )
+}
 
 // Menú por rol: solo secciones realmente implementadas (1.8.1).
 const MENU = {
   ADMIN: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen', icono: '⌂' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen' }] },
     {
       etiqueta: 'Originación',
       items: [
-        { a: '/identidad', texto: 'Nuevo crédito', icono: '+' },
-        { a: '/empresa', texto: 'Empresa', icono: '▦' },
-        { a: '/consulta', texto: 'Expedientes', icono: '◫' },
+        { a: '/identidad', texto: 'Nuevo crédito' },
+        { a: '/empresa', texto: 'Empresa' },
+        { a: '/consulta', texto: 'Expedientes' },
       ],
     },
     {
       etiqueta: 'Cartera',
       items: [
-        { a: '/cartera', texto: 'Cartera', icono: '▤' },
-        { a: '/desembolsos', texto: 'Desembolsos', icono: '↗' },
-        { a: '/cobranzas', texto: 'Cobranza', icono: '◌' },
-        { a: '/mora', texto: 'Mora', icono: '!' },
+        { a: '/cartera', texto: 'Cartera' },
+        { a: '/desembolsos', texto: 'Desembolsos' },
+        { a: '/cobranzas', texto: 'Cobranza' },
+        { a: '/mora', texto: 'Mora' },
       ],
     },
     {
       etiqueta: 'Control',
       items: [
-        { a: '/auditoria', texto: 'Auditoría', icono: '≡' },
-        { a: '/usuarios', texto: 'Usuarios', icono: '◉' },
+        { a: '/auditoria', texto: 'Auditoría' },
+        { a: '/usuarios', texto: 'Usuarios' },
       ],
     },
   ],
   SUPERVISOR_FINANCIERO: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen', icono: '⌂' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen' }] },
     {
       etiqueta: 'Originación',
       items: [
-        { a: '/identidad', texto: 'Nuevo crédito', icono: '+' },
-        { a: '/empresa', texto: 'Empresa', icono: '▦' },
-        { a: '/consulta', texto: 'Expedientes', icono: '◫' },
+        { a: '/identidad', texto: 'Nuevo crédito' },
+        { a: '/empresa', texto: 'Empresa' },
+        { a: '/consulta', texto: 'Expedientes' },
       ],
     },
     {
       etiqueta: 'Cartera',
       items: [
-        { a: '/cartera', texto: 'Cartera', icono: '▤' },
-        { a: '/desembolsos', texto: 'Desembolsos', icono: '↗' },
-        { a: '/cobranzas', texto: 'Cobranza', icono: '◌' },
-        { a: '/mora', texto: 'Mora', icono: '!' },
+        { a: '/cartera', texto: 'Cartera' },
+        { a: '/desembolsos', texto: 'Desembolsos' },
+        { a: '/cobranzas', texto: 'Cobranza' },
+        { a: '/mora', texto: 'Mora' },
       ],
     },
   ],
 }
+
+const ROL = { ADMIN: 'Administrador', SUPERVISOR_FINANCIERO: 'Supervisor financiero' }
 
 export default function Layout() {
   const { usuario, salir } = useAuth()
   const navigate = useNavigate()
   // Búsqueda global: abre el directorio de Consulta con el mismo filtro.
   const [busquedaGlobal, setBusquedaGlobal] = useState('')
+  const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrarSesion = async () => {
     await salir()
@@ -68,47 +97,65 @@ export default function Layout() {
   const buscarGlobal = (evento) => {
     evento.preventDefault()
     const termino = busquedaGlobal.trim()
-    if (termino) navigate(`/consulta?q=${encodeURIComponent(termino)}`)
+    if (termino) {
+      navigate(`/consulta?q=${encodeURIComponent(termino)}`)
+      setBusquedaGlobal('')
+    }
   }
+
+  const inicial = usuario.nombre_visible?.trim()?.[0]?.toUpperCase() ?? 'U'
 
   return (
     <div className="app-shell">
-        <div className="principal">
-          <div className="navegacion-superior">
-            <div className="marca">
-              <img src={logo} alt="" className="marca-logo" />
-              <span>Préstamos</span>
-              <small>Operaciones multisucursal</small>
-            </div>
-            <nav className="menu-principal" aria-label="Navegación principal">
-              {(MENU[usuario.rol] ?? []).map((grupo) => (
-                <div className="menu-grupo" key={grupo.etiqueta}>
-                  <span className="menu-grupo-etiqueta">{grupo.etiqueta}</span>
-                  {grupo.items.map((item) => (
-                    <NavLink key={item.a} to={item.a} end={item.a === '/'}>
-                      <span aria-hidden="true" className="menu-icono">{item.icono}</span>
-                      {item.texto}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
-            <div className="perfil-nav">
-              <div className="perfil-nav-avatar" aria-hidden="true">
-                {usuario.nombre_visible?.trim()?.[0]?.toUpperCase() ?? 'U'}
-              </div>
-              <div className="perfil-nav-datos">
-                <strong>{usuario.nombre_visible}</strong>
-                <span>{usuario.rol} · {usuario.sucursal_nombre ?? 'Sin sucursal (global)'}</span>
-              </div>
-              <button type="button" className="perfil-nav-salir" onClick={cerrarSesion} aria-label="Cerrar sesión" title="Cerrar sesión">
-                <span aria-hidden="true">↗</span>
-              </button>
-            </div>
-          </div>
+      <a className="salto-contenido" href="#contenido">Ir al contenido</a>
 
-          <header className="barra-superior">
-          <form className="buscador-global" onSubmit={buscarGlobal} noValidate>
+      <aside className="lateral" data-abierto={menuAbierto}>
+        <div className="lateral-marca">
+          <img className="lateral-marca-logo" src={logo} alt="" />
+          <div>
+            <strong>Préstamos</strong>
+            <small>Operaciones multisucursal</small>
+          </div>
+          <button type="button" className="lateral-cerrar" aria-label="Cerrar menú" onClick={() => setMenuAbierto(false)}>
+            <Icono nombre="cerrar" />
+          </button>
+        </div>
+
+        <nav className="lateral-nav" aria-label="Navegación principal">
+          {(MENU[usuario.rol] ?? []).map((grupo) => (
+            <div className="lateral-grupo" key={grupo.etiqueta}>
+              <span className="lateral-grupo-etiqueta">{grupo.etiqueta}</span>
+              {grupo.items.map((item) => (
+                <NavLink key={item.a} to={item.a} end={item.a === '/'} onClick={() => setMenuAbierto(false)}>
+                  <Icono nombre={item.a} />
+                  <span>{item.texto}</span>
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="lateral-perfil">
+          <span className="lateral-avatar" aria-hidden="true">{inicial}</span>
+          <div className="lateral-perfil-datos">
+            <strong>{usuario.nombre_visible}</strong>
+            <span>{ROL[usuario.rol] ?? usuario.rol}</span>
+          </div>
+          <button type="button" className="lateral-salir" onClick={cerrarSesion} aria-label="Cerrar sesión" title="Cerrar sesión">
+            <Icono nombre="salir" />
+          </button>
+        </div>
+      </aside>
+
+      {menuAbierto && <button type="button" className="lateral-fondo" aria-label="Cerrar menú" onClick={() => setMenuAbierto(false)} />}
+
+      <div className="principal">
+        <header className="barra-superior">
+          <button type="button" className="barra-menu" aria-label="Abrir menú" onClick={() => setMenuAbierto(true)}>
+            <Icono nombre="menu" />
+          </button>
+          <form className="buscador-global" onSubmit={buscarGlobal} noValidate role="search">
+            <Icono nombre="buscar" />
             <input
               type="search"
               aria-label="Buscar clientes por nombre, DNI o RUC"
@@ -117,16 +164,17 @@ export default function Layout() {
               value={busquedaGlobal}
               onChange={(e) => setBusquedaGlobal(e.target.value)}
             />
-            <button type="submit" className="btn btn-secundario" disabled={!busquedaGlobal.trim()}>
-              Buscar
-            </button>
           </form>
-          </header>
+          <div className="barra-sucursal">
+            <span>Sucursal</span>
+            <strong>{usuario.sucursal_nombre ?? 'Global'}</strong>
+          </div>
+        </header>
 
-          <main className="contenido">
-            <Outlet />
-          </main>
-        </div>
+        <main className="contenido" id="contenido">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }
