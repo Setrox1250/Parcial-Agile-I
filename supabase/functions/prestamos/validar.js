@@ -146,6 +146,7 @@ export function parseCuerpoPreview(cuerpo) {
 // Motivos de rechazo de negocio → status HTTP (conflictos de elegibilidad 409).
 const MOTIVOS_CONFLICTO = new Set([
   'CUPO_INSUFICIENTE',
+  'FONDOS_INSUFICIENTES_SUCURSAL',
   'BLOQUEADO_AUDITADO',
   'BLOQUEADO_INCIDENCIA_IDENTIDAD',
   'BLOQUEADO_REPRESENTACION_EMPRESA',

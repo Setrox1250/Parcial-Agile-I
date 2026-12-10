@@ -17,6 +17,7 @@ import AuditoriaPage from './pages/auditoria/AuditoriaPage'
 import CajaPage from './pages/caja/CajaPage'
 import ReposicionesPage from './pages/caja/ReposicionesPage'
 import './App.css'
+import './tema.css'
 
 function App() {
   return (

@@ -88,6 +88,7 @@ Deno.test('cuerpo de preview', () => {
 
 Deno.test('motivos → status HTTP', () => {
   assertEquals(statusDeMotivo('CUPO_INSUFICIENTE'), 409);
+  assertEquals(statusDeMotivo('FONDOS_INSUFICIENTES_SUCURSAL'), 409);
   assertEquals(statusDeMotivo('MOROSO'), 409);
   assertEquals(statusDeMotivo('BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA'), 409);
   assertEquals(statusDeMotivo('PRESTATARIO_INEXISTENTE'), 404);

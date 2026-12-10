@@ -363,6 +363,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 value={monto}
                 onChange={(e) => setMonto(e.target.value)}
                 disabled={cargandoCuotas || enviando}
+                autoFocus
+                onFocus={(e) => e.target.select()}
                 required
               />
             </label>
@@ -449,7 +451,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.
             </p>
             {resultado.pago.estado === 'CONFIRMADO' && (
-              <button type="button" className="btn" onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
+              <button type="button" className="btn" autoFocus onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
                 Ver e imprimir comprobante
               </button>
             )}
@@ -466,7 +468,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               <button type="button" className="btn btn-secundario" onClick={() => setPaso('datos')} disabled={enviando}>Volver a modificar</button>
             )}
             {paso === 'confirmar' && !enLinea && (
-              <button type="button" className="btn" onClick={confirmar} disabled={enviando}>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
+              <button type="button" className="btn" onClick={confirmar} disabled={enviando} autoFocus>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
             )}
             {paso === 'listo' && <button type="button" className="btn" onClick={onCerrar}>Listo</button>}
           </footer>

@@ -11,8 +11,11 @@ export default function RucForm({ onConsultar, consultando }) {
   const rucValido = esRucValido(ruc)
 
   function manejarCambioRuc(evento) {
-    setRuc(normalizarRuc(evento.target.value))
+    const limpio = normalizarRuc(evento.target.value)
+    setRuc(limpio)
     if (error) setError('')
+    // Con un RUC completo y válido se consulta sola, sin pulsar el botón.
+    if (esRucValido(limpio) && !consultando) onConsultar(limpio)
   }
 
   function manejarEnvio(evento) {
@@ -34,6 +37,7 @@ export default function RucForm({ onConsultar, consultando }) {
         autoComplete="off"
         placeholder="20123456789"
         maxLength={11}
+        autoFocus
         value={ruc}
         onChange={manejarCambioRuc}
         disabled={consultando}

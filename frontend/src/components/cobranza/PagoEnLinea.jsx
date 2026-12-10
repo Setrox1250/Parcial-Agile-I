@@ -12,6 +12,9 @@ export default function PagoEnLinea({ opcion, monto, email, enviando, onToken, o
   if (opcion.proveedor === 'mercadopago') {
     return <YapeMercadoPago opcion={opcion} enviando={enviando} onToken={onToken} onFallo={onFallo} />
   }
+  if (opcion.proveedor === 'simulada') {
+    return <TarjetaSimulada enviando={enviando} onToken={onToken} />
+  }
   return <TarjetaCulqi opcion={opcion} monto={monto} enviando={enviando} onToken={onToken} onFallo={onFallo} />
 }
 
@@ -135,5 +138,17 @@ function TarjetaCulqi({ opcion, monto, enviando, onToken, onFallo }) {
     <button type="button" className="btn" onClick={pagar} disabled={enviando}>
       {enviando ? 'Cobrando…' : 'Pagar con tarjeta'}
     </button>
+  )
+}
+
+// Modo demostración: no pide datos de tarjeta ni mueve dinero.
+function TarjetaSimulada({ enviando, onToken }) {
+  return (
+    <>
+      <p className="aviso">Modo demostración: el cobro se simula y no se mueve dinero real.</p>
+      <button type="button" className="btn" disabled={enviando} onClick={() => onToken({ tokenId: `tkn_sim_${crypto.randomUUID().replaceAll('-', '')}` })}>
+        {enviando ? 'Cobrando…' : 'Simular pago con tarjeta'}
+      </button>
+    </>
   )
 }

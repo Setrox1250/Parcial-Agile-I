@@ -65,6 +65,29 @@ async function buscarPrestatarios(admin, busqueda) {
   return [...(pn.data ?? []), ...(em.data ?? [])].map((r) => r.prestatario_id);
 }
 
+async function obtenerFondos(admin, perfil) {
+  let consulta = admin.from("sucursales").select("id, codigo, nombre").eq("estado", "ACTIVA").order("nombre");
+  if (perfil.rol !== "ADMIN") consulta = consulta.eq("id", perfil.sucursal_id);
+  const { data: sucursales, error } = await consulta;
+  if (error || !sucursales) return [];
+  const filas = await Promise.all(sucursales.map(async (s) => {
+    const { data: f } = await admin.rpc("fondo_sucursal", { p_sucursal_id: s.id });
+    if (!f) return null;
+    return {
+      sucursalId: s.id,
+      codigo: s.codigo,
+      nombre: s.nombre,
+      propia: s.id === perfil.sucursal_id,
+      capitalAsignado: Number(f.capital_asignado),
+      desembolsado: Number(f.desembolsado),
+      reservado: Number(f.reservado),
+      cobrado: Number(f.cobrado),
+      disponible: Number(f.disponible),
+    };
+  }));
+  return filas.filter(Boolean);
+}
+
 async function armarFilas(admin, prestamos, hoy, perfil) {
   if (prestamos.length === 0) return [];
   const ids = prestamos.map((p) => p.id);
@@ -73,7 +96,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
     admin.from("cuotas").select("id, prestamo_id, numero, vencimiento, total_programado").in("prestamo_id", ids).order("numero"),
     admin.from("expedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
   ]);
-  if (cuotasRes.error || expRes.error) throw new Error("detalle");
+  if (cuotasRes.error || expRes.error) throw new Error(`detalle: ${(cuotasRes.error ?? expRes.error).message}`);
   const cuotas = cuotasRes.data ?? [];
   const judiciales = new Set((expRes.data ?? []).map((e) => e.prestamo_id));
 
@@ -85,7 +108,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
       admin.from("cuotas_totales_imputados").select("cuota_id, total_abonado").in("cuota_id", idsCuotas),
       admin.rpc("mora_cuotas", { p_cuota_ids: idsCuotas, p_fecha: hoy }),
     ]);
-    if (tot.error || mor.error) throw new Error("saldos");
+    if (tot.error || mor.error) throw new Error(`saldos: ${(tot.error ?? mor.error).message}`);
     abonado = new Map((tot.data ?? []).map((t) => [t.cuota_id, Number(t.total_abonado)]));
     mora = new Map((mor.data ?? []).map((m) => [m.cuota_id, Number(m.mora_pendiente)]));
   }
@@ -160,14 +183,19 @@ Deno.serve(async (req) => {
     }
 
     const { data, error: errorConsulta } = await consulta;
-    if (errorConsulta) throw new Error("prestamos");
+    if (errorConsulta) throw new Error(`prestamos: ${errorConsulta.message}`);
 
     const armadas = await armarFilas(admin, data ?? [], hoy, perfil);
     const filas = (busqueda.vacio ? armadas.filter((a) => a.visible) : armadas)
       .map((a) => a.fila).sort(compararFilas);
 
-    return json({ modo: busqueda.vacio ? "INICIAL" : "BUSQUEDA", hoy, prestamos: filas });
-  } catch {
+    // Fondos: de ahí sale el dinero que se presta. El administrador ve todas las
+    // sucursales activas; el supervisor, la suya.
+    const fondos = await obtenerFondos(admin, perfil);
+
+    return json({ modo: busqueda.vacio ? "INICIAL" : "BUSQUEDA", hoy, prestamos: filas, fondos });
+  } catch (e) {
+    console.error("cartera:", e?.message ?? e);
     return errorResponse("No se pudo cargar la cartera", 500, "INTERNAL_ERROR");
   }
 });

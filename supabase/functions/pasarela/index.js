@@ -1,4 +1,5 @@
-// Pasarelas de pago (Mercado Pago principal, Culqi de respaldo).
+// Pasarelas de pago (Mercado Pago principal, Culqi de respaldo y un modo de
+// demostración que solo se activa a propósito).
 //
 //   GET  /pasarela -> { habilitada, proveedores: [{ id, nombre, metodos, publicKey }] }
 //   POST /pasarela -> { proveedor, metodo, prestamoId, monto, tokenId, email,
@@ -14,7 +15,8 @@
 // Secretos (supabase secrets set), por pasarela:
 //   MERCADOPAGO_ACCESS_TOKEN y MERCADOPAGO_PUBLIC_KEY
 //   CULQI_SECRET_KEY y CULQI_PUBLIC_KEY
-//   PASARELA_PROVEEDORES (opcional; ver proveedores.js)
+//   PASARELA_PROVEEDORES (opcional; ver proveedores.js). "simulada" no pide llaves,
+//   no mueve dinero y marca la referencia con SIM-.
 // Las llaves secretas nunca salen de aquí.
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
@@ -34,7 +36,7 @@ async function cobrar(admin, perfil, body, correlacion) {
   const datos = parseCobro(body, disponibles);
   if (datos.error) return errorResponse(datos.error, 400, "VALIDATION_ERROR");
   const { proveedor } = datos;
-  const secretKey = env(proveedor.secretoEnv);
+  const secretKey = proveedor.secretoEnv ? env(proveedor.secretoEnv) : null;
 
   const { data: prestamo, error: errorLectura } = await admin
     .from("prestamos").select("id, sucursal_id, estado").eq("id", datos.prestamoId).maybeSingle();
@@ -130,7 +132,8 @@ Deno.serve(async (req) => {
 
   if (req.method === "GET") {
     const proveedores = proveedoresDisponibles(env).map((p) => ({
-      id: p.id, nombre: p.nombre, metodos: p.metodos, publicKey: env(p.publicaEnv),
+      id: p.id, nombre: p.nombre, metodos: p.metodos,
+      publicKey: p.publicaEnv ? env(p.publicaEnv) : null,
     }));
     return json({ habilitada: proveedores.length > 0, proveedores });
   }

@@ -1,10 +1,12 @@
 // Registro de pasarelas. Una pasarela está disponible cuando tiene sus dos
 // llaves configuradas. PASARELA_PROVEEDORES (opcional, p. ej. "culqi" o
 // "culqi,mercadopago") limita y ordena; la primera de la lista es la principal.
+// "simulada" no pide llaves y por eso queda fuera del orden por defecto.
 import { mercadopago } from './mercadopago.js';
 import { culqi } from './culqi.js';
+import { simulada } from './simulada.js';
 
-const TODOS = { mercadopago, culqi };
+const TODOS = { mercadopago, culqi, simulada };
 const ORDEN_POR_DEFECTO = 'mercadopago,culqi';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -13,7 +15,7 @@ export function proveedoresDisponibles(env) {
     .split(',').map((id) => id.trim().toLowerCase());
   return [...new Set(orden)]
     .map((id) => TODOS[id])
-    .filter((p) => p && env(p.secretoEnv) && env(p.publicaEnv));
+    .filter((p) => p && (!p.secretoEnv || (env(p.secretoEnv) && env(p.publicaEnv))));
 }
 
 // Valida el cuerpo de un cobro en línea contra las pasarelas disponibles.

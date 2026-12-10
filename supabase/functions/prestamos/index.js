@@ -118,11 +118,14 @@ Deno.serve(async (req) => {
     return errorResponse('No se pudo originar el préstamo', 500, 'INTERNAL_ERROR');
   }
   if (!data.ok) {
+    const mensaje = data.motivo === 'FONDOS_INSUFICIENTES_SUCURSAL'
+      ? `La sucursal no tiene fondos suficientes para este préstamo. Disponible: S/ ${Number(data.fondo_disponible ?? 0).toFixed(2)}`
+      : `Originación rechazada: ${data.motivo}`;
     return errorResponse(
-      `Originación rechazada: ${data.motivo}`,
+      mensaje,
       statusDeMotivo(data.motivo),
       data.motivo,
-      { bloqueos: data.bloqueos, clasificacion: data.clasificacion },
+      { bloqueos: data.bloqueos, clasificacion: data.clasificacion, fondoDisponible: data.fondo_disponible },
     );
   }
 

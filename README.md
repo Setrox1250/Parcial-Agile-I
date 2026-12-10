@@ -103,6 +103,16 @@ dependen de ninguna pasarela.
 | `CULQI_SECRET_KEY`, `CULQI_PUBLIC_KEY` | Culqi |
 | `PASARELA_PROVEEDORES` (opcional) | Limita u ordena, p. ej. `culqi` retira Mercado Pago |
 
+Plan de emergencia sin cuenta de pasarela: `PASARELA_PROVEEDORES=simulada` ofrece
+un cobro con tarjeta de demostración. No mueve dinero, la referencia empieza con
+`SIM-` y nunca se activa si no se la nombra. Con
+`PASARELA_PROVEEDORES=mercadopago,simulada` aparecen las dos.
+
+## Fondo por sucursal
+
+Cada sucursal presta de `sucursales.capital_asignado` (S/ 50 000 por defecto); los
+cobros confirmados lo reponen. La cartera muestra el disponible.
+
 Pruebas con las credenciales de prueba de Mercado Pago (Perú):
 
 - Yape: celular `111111111`, código `123456` (aprobado); `111111113` simula saldo insuficiente.

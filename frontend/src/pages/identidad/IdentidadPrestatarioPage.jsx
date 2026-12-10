@@ -33,6 +33,7 @@ export default function IdentidadPrestatarioPage() {
     try {
       const respuesta = await consultarDni(dni)
       setResultado(respuesta)
+      // La confirmación no se salta: ahí se registra la revisión presencial del DNI.
       if (respuesta.ok) setPaso('confirmacion')
     } catch {
       setResultado({
