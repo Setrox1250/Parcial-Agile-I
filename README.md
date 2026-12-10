@@ -90,6 +90,27 @@ sus datos. Las pruebas de concurrencia autocontenidas son
 `python3 supabase/tests/caja_concurrencia.py`; requieren Docker local y limpian
 únicamente sus propios registros de prueba.
 
+## Pasarelas de pago
+
+La función `pasarela` ofrece cada pasarela que tenga sus dos llaves configuradas.
+Mercado Pago es la principal (tarjeta y Yape en línea) y Culqi queda de respaldo
+(solo tarjeta). Efectivo, Yape con número de operación y transferencia no
+dependen de ninguna pasarela.
+
+| Secreto | Uso |
+|---|---|
+| `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_PUBLIC_KEY` | Mercado Pago |
+| `CULQI_SECRET_KEY`, `CULQI_PUBLIC_KEY` | Culqi |
+| `PASARELA_PROVEEDORES` (opcional) | Limita u ordena, p. ej. `culqi` retira Mercado Pago |
+
+Pruebas con las credenciales de prueba de Mercado Pago (Perú):
+
+- Yape: celular `111111111`, código `123456` (aprobado); `111111113` simula saldo insuficiente.
+- Tarjeta: `5031 7557 3453 0604`, CVV `123`, vence `11/30`, titular `APRO` (aprobado) u `OTHE` (rechazado), documento `123456789`.
+
+En local, poner los secretos en `supabase/functions/.env` (ignorado por git) y
+reiniciar las funciones.
+
 ## Despliegue (Supabase CLI)
 
 ### Una vez por proyecto

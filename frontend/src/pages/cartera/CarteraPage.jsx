@@ -64,7 +64,7 @@ export default function CarteraPage() {
           <p>
             {buscando
               ? 'Resultado de la búsqueda en todas las sucursales (incluye pagados y judiciales).'
-              : 'Préstamos vigentes del mes en tu sucursal y morosos. Los pagados, judiciales y de otras sucursales aparecen al buscarlos.'}
+              : 'Préstamos vigentes y morosos de tu sucursal. Los pagados, judiciales y de otras sucursales aparecen al buscarlos.'}
           </p>
         </div>
         <span className="modulo-contador">{filas.length} préstamos</span>
@@ -98,7 +98,7 @@ export default function CarteraPage() {
         {cargando ? (
           <p className="cargando">Cargando cartera…</p>
         ) : filas.length === 0 ? (
-          <p className="cargando">{buscando ? 'No se encontraron préstamos para esa búsqueda.' : 'No hay préstamos vigentes este mes ni morosos en tu sucursal.'}</p>
+          <p className="cargando">{buscando ? 'No se encontraron préstamos para esa búsqueda.' : 'No hay préstamos vigentes ni morosos en tu sucursal.'}</p>
         ) : (
           <div className="cobranza-tabla-envoltura">
             <table className="tabla cartera-tabla">

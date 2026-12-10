@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { obtenerComprobante } from '../../services/documentos.js'
 import { soles } from '../../utils/dinero.js'
+import { nombreMedio } from '../../utils/medios.js'
 import './documentos.css'
-
-const MEDIOS = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia', PASARELA: 'Tarjeta (Culqi)' }
 
 function fechaHora(iso) {
   return iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Lima' }) : '—'
@@ -47,7 +46,7 @@ export default function ComprobantePage() {
 
         <h2>Pago recibido</h2>
         <table><tbody>
-          <tr><th>Medio de pago</th><td>{MEDIOS[d.medio] ?? d.medio ?? '—'}</td></tr>
+          <tr><th>Medio de pago</th><td>{nombreMedio(d.medio, d.referencia)}</td></tr>
           {d.referencia && <tr><th>Referencia / N.° de operación</th><td>{d.referencia}</td></tr>}
           <tr><th>Monto recibido</th><td className="doc-importe"><strong>{soles(d.monto ?? 0)}</strong></td></tr>
         </tbody></table>

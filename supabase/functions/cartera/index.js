@@ -1,7 +1,7 @@
 // Cartera de préstamos con semáforo (lineamientos 12/2026).
 //
 //   GET /cartera            -> listado inicial de la sucursal de la sesión:
-//                              vigentes del mes actual + morosos. Oculta
+//                              vigentes (con saldo por cobrar) + morosos. Oculta
 //                              pagados, judiciales y otras sucursales.
 //   GET /cartera?q=<texto>  -> búsqueda por DNI, RUC o nombre en TODAS las
 //                              sucursales y todos los estados (pagados y
@@ -14,7 +14,7 @@ import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import {
-  clasificarPrestamo, compararFilas, esVisibleEnListadoInicial, hoyLima, parseBusqueda,
+  clasificarPrestamo, compararFilas, esVisibleEnListadoInicial, hoyLima, palabrasBusqueda, parseBusqueda,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -51,12 +51,16 @@ async function buscarPrestatarios(admin, busqueda) {
     if (error) throw new Error("busqueda");
     return (data ?? []).map((r) => r.prestatario_id);
   }
-  const t = `%${busqueda.texto}%`;
-  const [pn, em] = await Promise.all([
-    admin.from("personas_naturales").select("prestatario_id")
-      .or(`nombres.ilike.${t},apellido_paterno.ilike.${t},apellido_materno.ilike.${t}`).limit(100),
-    admin.from("empresas").select("prestatario_id").ilike("razon_social", t).limit(100),
-  ]);
+  // Cada palabra debe aparecer en algún campo del nombre, así "Ana Pérez"
+  // encuentra aunque nombres y apellidos estén en columnas distintas.
+  let personas = admin.from("personas_naturales").select("prestatario_id");
+  let empresas = admin.from("empresas").select("prestatario_id");
+  for (const palabra of palabrasBusqueda(busqueda.texto)) {
+    const t = `%${palabra}%`;
+    personas = personas.or(`nombres.ilike.${t},apellido_paterno.ilike.${t},apellido_materno.ilike.${t}`);
+    empresas = empresas.ilike("razon_social", t);
+  }
+  const [pn, em] = await Promise.all([personas.limit(100), empresas.limit(100)]);
   if (pn.error || em.error) throw new Error("busqueda");
   return [...(pn.data ?? []), ...(em.data ?? [])].map((r) => r.prestatario_id);
 }
@@ -67,7 +71,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
 
   const [cuotasRes, expRes] = await Promise.all([
     admin.from("cuotas").select("id, prestamo_id, numero, vencimiento, total_programado").in("prestamo_id", ids).order("numero"),
-    admin.from("expdedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
+    admin.from("expedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
   ]);
   if (cuotasRes.error || expRes.error) throw new Error("detalle");
   const cuotas = cuotasRes.data ?? [];
@@ -118,7 +122,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
         mora: moraPendiente,
         totalAdeudado: redondear(saldo + moraPendiente),
       },
-      visible: esVisibleEnListadoInicial({ estado: p.estado, judicial, clasificacion, cuotas: cs, hoy }),
+      visible: esVisibleEnListadoInicial({ estado: p.estado, judicial, clasificacion }),
     };
   });
 }

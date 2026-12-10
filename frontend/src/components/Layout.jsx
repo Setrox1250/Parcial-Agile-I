@@ -7,7 +7,7 @@ import logo from '../assets/logo-prestamos.svg'
 // Menú por rol: solo secciones realmente implementadas (1.8.1).
 const MENU = {
   ADMIN: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen', icono: '⌂' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/inicio', texto: 'Resumen', icono: '⌂' }] },
     {
       etiqueta: 'Originación',
       items: [
@@ -35,7 +35,7 @@ const MENU = {
     },
   ],
   SUPERVISOR_FINANCIERO: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen', icono: '⌂' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/inicio', texto: 'Resumen', icono: '⌂' }] },
     {
       etiqueta: 'Originación',
       items: [
@@ -105,7 +105,7 @@ export default function Layout() {
                 <div className="menu-grupo" key={grupo.etiqueta}>
                   <span className="menu-grupo-etiqueta">{grupo.etiqueta}</span>
                   {grupo.items.map((item) => (
-                    <NavLink key={item.a} to={item.a} end={item.a === '/'}>
+                    <NavLink key={item.a} to={item.a}>
                       <span aria-hidden="true" className="menu-icono">{item.icono}</span>
                       {item.texto}
                       {item.a === '/reposiciones' && avisos > 0 && <span aria-label={`${avisos} avisos sin leer`}> ({avisos})</span>}

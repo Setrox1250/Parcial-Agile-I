@@ -20,3 +20,8 @@
 .campo-fijo { display: flex; flex-direction: column; gap: .15rem; padding: .6rem .8rem; border: 1px dashed #b8c2d1; border-radius: .5rem; }
 .campo-fijo-etiqueta { font-size: .8rem; color: #5b6676; }
 .campo-fijo small { color: #5b6676; }
+
+/* Se ven todas las filas sin un scroll interno, con los importes en una línea. */
+.cartera .cobranza-tabla-envoltura { max-height: none; }
+.cartera-tabla th, .cartera-tabla td { padding-inline: 10px; }
+.cartera-tabla td:nth-child(n+3):nth-child(-n+8), .cartera-tabla .cartera-chip { white-space: nowrap; }

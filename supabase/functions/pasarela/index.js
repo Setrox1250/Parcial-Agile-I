@@ -1,33 +1,40 @@
-// Pasarela de pagos Culqi.
+// Pasarelas de pago (Mercado Pago principal, Culqi de respaldo).
 //
-//   GET  /pasarela -> { publicKey } llave pública para el checkout (si está configurada).
-//   POST /pasarela -> { prestamoId, monto, tokenId, email, idempotencyKey }
-//                     Cobra con tarjeta (Culqi) y registra el pago como medio PASARELA,
-//                     que queda CONFIRMADO e imputado de inmediato, con comprobante.
+//   GET  /pasarela -> { habilitada, proveedores: [{ id, nombre, metodos, publicKey }] }
+//   POST /pasarela -> { proveedor, metodo, prestamoId, monto, tokenId, email,
+//                       idempotencyKey, ...datos del proveedor }
+//                     Cobra y registra el pago como medio PASARELA, que queda
+//                     CONFIRMADO e imputado de inmediato, con comprobante.
 //
 // Orden para no perder dinero: (1) validar préstamo, sucursal y que el monto no
 // supere saldo + mora; (2) crear el cargo; (3) registrar el pago con una clave de
-// idempotencia derivada del cargo. Si (3) falla tras cobrar, se intenta reembolsar
-// y se informa el id del cargo para conciliación manual.
+// idempotencia del intento. Si (3) falla tras cobrar, se intenta reembolsar y se
+// informa el id del cargo para conciliación manual.
 //
-// Secretos (supabase secrets set): CULQI_SECRET_KEY (sk_test_… / sk_live_…) y
-// CULQI_PUBLIC_KEY (pk_test_… / pk_live_…). La llave secreta nunca sale de aquí.
+// Secretos (supabase secrets set), por pasarela:
+//   MERCADOPAGO_ACCESS_TOKEN y MERCADOPAGO_PUBLIC_KEY
+//   CULQI_SECRET_KEY y CULQI_PUBLIC_KEY
+//   PASARELA_PROVEEDORES (opcional; ver proveedores.js)
+// Las llaves secretas nunca salen de aquí.
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
-import { crearCargo, parseCobroPasarela, reembolsar } from "./culqi.js";
+import { parseCobro, proveedoresDisponibles } from "./proveedores.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
+const env = (nombre) => Deno.env.get(nombre);
 
 async function cobrar(admin, perfil, body, correlacion) {
-  const secretKey = Deno.env.get("CULQI_SECRET_KEY");
-  if (!secretKey) {
+  const disponibles = proveedoresDisponibles(env);
+  if (disponibles.length === 0) {
     return errorResponse("La pasarela de pagos no está configurada", 503, "PASARELA_NO_CONFIGURADA");
   }
-  const datos = parseCobroPasarela(body);
+  const datos = parseCobro(body, disponibles);
   if (datos.error) return errorResponse(datos.error, 400, "VALIDATION_ERROR");
+  const { proveedor } = datos;
+  const secretKey = env(proveedor.secretoEnv);
 
   const { data: prestamo, error: errorLectura } = await admin
     .from("prestamos").select("id, sucursal_id, estado").eq("id", datos.prestamoId).maybeSingle();
@@ -54,16 +61,31 @@ async function cobrar(admin, perfil, body, correlacion) {
     return errorResponse("El monto supera lo adeudado (saldo + mora) del préstamo", 409, "MONTO_EXCEDE_SALDO");
   }
 
-  const cargo = await crearCargo({
-    secretKey, monto: datos.monto, email: datos.email, tokenId: datos.tokenId,
-    descripcion: "Pago de préstamo a 30 días",
-    metadata: { prestamo_id: datos.prestamoId, clave: datos.idempotencyKey },
+  const auditarIntento = (entidadId, metadatos) => auditar(admin, {
+    perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId,
+    metadatos: { medio: "PASARELA", proveedor: proveedor.id, ...metadatos },
   });
-  if (!cargo.ok) {
-    await auditar(admin, {
-      perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: datos.prestamoId,
-      metadatos: { medio: "PASARELA", resultado: "RECHAZADO", codigo: cargo.codigo },
+
+  let cargo;
+  try {
+    cargo = await proveedor.cobrar({
+      secretKey, monto: datos.monto, email: datos.email, tokenId: datos.tokenId,
+      metodo: datos.metodo, datos: datos.datos, descripcion: "Pago de préstamo a 30 días",
+      prestamoId: datos.prestamoId, clave: claveInterna,
     });
+  } catch {
+    cargo = { ok: false, incierto: true, codigo: "SIN_RESPUESTA" };
+  }
+  if (!cargo.ok) {
+    await auditarIntento(datos.prestamoId, {
+      resultado: cargo.incierto ? "INCIERTO" : "RECHAZADO", codigo: cargo.codigo, cargo: cargo.cargoId ?? null,
+    });
+    if (cargo.incierto) {
+      return errorResponse(
+        `No se pudo confirmar el resultado con ${proveedor.nombre}. Revise en su panel si el cobro se hizo antes de volver a cobrar.`,
+        502, "RESULTADO_INCIERTO", { cargo: cargo.cargoId ?? null },
+      );
+    }
     return errorResponse(cargo.mensaje, 402, "PAGO_RECHAZADO", { codigo: cargo.codigo });
   }
 
@@ -71,30 +93,30 @@ async function cobrar(admin, perfil, body, correlacion) {
     p_prestamo_id: datos.prestamoId,
     p_monto: datos.monto,
     p_medio: "PASARELA",
-    p_referencia: cargo.cargoId,
+    p_referencia: cargo.referencia,
     p_registra: perfil.auth_user_id,
     p_idempotency_key: claveInterna,
   });
   if (rpcError || !data?.ok) {
     // Se cobró pero no se registró: devolver el dinero y avisar con el id del cargo.
-    const devolucion = await reembolsar({ secretKey, cargoId: cargo.cargoId, monto: datos.monto });
-    await auditar(admin, {
-      perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: datos.prestamoId,
-      metadatos: { medio: "PASARELA", resultado: "COBRADO_SIN_REGISTRO", cargo: cargo.cargoId, reembolsado: devolucion.ok },
+    const devolucion = await proveedor
+      .reembolsar({ secretKey, cargoId: cargo.cargoId, monto: datos.monto })
+      .catch(() => ({ ok: false }));
+    await auditarIntento(datos.prestamoId, {
+      resultado: "COBRADO_SIN_REGISTRO", cargo: cargo.cargoId, reembolsado: devolucion.ok,
     });
     return errorResponse(
       devolucion.ok
-        ? "No se pudo registrar el pago; el cargo fue reembolsado a la tarjeta"
+        ? "No se pudo registrar el pago; el cargo fue reembolsado"
         : "No se pudo registrar el pago y el reembolso falló: concilie el cargo manualmente",
       502, "COBRADO_SIN_REGISTRO", { cargo: cargo.cargoId, reembolsado: devolucion.ok },
     );
   }
 
-  await auditar(admin, {
-    perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: data.pago_id,
-    metadatos: { medio: "PASARELA", cargo: cargo.cargoId },
-  });
-  return json({ pagoId: data.pago_id, cargo: cargo.cargoId, idempotente: false }, 201);
+  await auditarIntento(data.pago_id, { cargo: cargo.cargoId });
+  return json({
+    pagoId: data.pago_id, cargo: cargo.cargoId, referencia: cargo.referencia, idempotente: false,
+  }, 201);
 }
 
 Deno.serve(async (req) => {
@@ -107,8 +129,10 @@ Deno.serve(async (req) => {
   if (errorRol) return errorRol;
 
   if (req.method === "GET") {
-    const publicKey = Deno.env.get("CULQI_PUBLIC_KEY") ?? null;
-    return json({ habilitada: Boolean(publicKey && Deno.env.get("CULQI_SECRET_KEY")), publicKey });
+    const proveedores = proveedoresDisponibles(env).map((p) => ({
+      id: p.id, nombre: p.nombre, metodos: p.metodos, publicKey: env(p.publicaEnv),
+    }));
+    return json({ habilitada: proveedores.length > 0, proveedores });
   }
   if (req.method !== "POST") return errorResponse("Use GET o POST", 405, "METHOD_NOT_ALLOWED");
 
