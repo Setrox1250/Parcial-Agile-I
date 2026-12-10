@@ -172,11 +172,16 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
       if (tarjeta) {
         // Culqi Checkout genera el token en el navegador; el cargo lo hace el servidor.
         let tokenId
-        try {
-          tokenId = await obtenerTokenTarjeta({ publicKey: pasarela.publicKey, monto: Number(monto), titulo: 'Pago de préstamo' })
-        } catch (e) {
-          setDialogo({ titulo: 'Pago con tarjeta no completado', mensaje: e.message })
-          return
+        if (pasarela.modo === 'simulada') {
+          // Modo demostración: no hay formulario de tarjeta ni dinero real.
+          tokenId = `tkn_sim_${crypto.randomUUID().replaceAll('-', '')}`
+        } else {
+          try {
+            tokenId = await obtenerTokenTarjeta({ publicKey: pasarela.publicKey, monto: Number(monto), titulo: 'Pago de préstamo' })
+          } catch (e) {
+            setDialogo({ titulo: 'Pago con tarjeta no completado', mensaje: e.message })
+            return
+          }
         }
         const cobro = await cobrarConTarjeta({
           prestamoId, monto: Number(monto), tokenId, email: email.trim(), idempotencyKey: claveIdempotencia,
@@ -343,6 +348,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 value={monto}
                 onChange={(e) => setMonto(e.target.value)}
                 disabled={cargandoCuotas || enviando}
+                autoFocus
+                onFocus={(e) => e.target.select()}
                 required
               />
             </label>
@@ -353,7 +360,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 <option value="EFECTIVO">Efectivo</option>
                 <option value="YAPE">Yape</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
-                {pasarela?.habilitada && <option value="PASARELA">Tarjeta (Culqi)</option>}
+                {pasarela?.habilitada && (
+                  <option value="PASARELA">{pasarela.modo === 'simulada' ? 'Tarjeta (simulado)' : 'Tarjeta (Culqi)'}</option>
+                )}
               </select>
             </label>
 
@@ -391,7 +400,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               {medio === 'EFECTIVO'
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
                 : tarjeta
-                  ? 'Se abrirá el formulario seguro de Culqi para ingresar la tarjeta; al aprobarse el cargo el pago queda confirmado.'
+                  ? (pasarela?.modo === 'simulada'
+                    ? 'Modo demostración: el cobro con tarjeta se simula, no se mueve dinero real. El pago queda confirmado y se emite el comprobante.'
+                    : 'Se abrirá el formulario seguro de Culqi para ingresar la tarjeta; al aprobarse el cargo el pago queda confirmado.')
                   : 'Yape y transferencia quedan pendientes de verificación del abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
@@ -419,7 +430,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.
             </p>
             {resultado.pago.estado === 'CONFIRMADO' && (
-              <button type="button" className="btn" onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
+              <button type="button" className="btn" autoFocus onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
                 Ver e imprimir comprobante
               </button>
             )}
@@ -436,7 +447,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               <button type="button" className="btn btn-secundario" onClick={() => setPaso('datos')} disabled={enviando}>Volver a modificar</button>
             )}
             {paso === 'confirmar' && (
-              <button type="button" className="btn" onClick={confirmar} disabled={enviando}>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
+              <button type="button" className="btn" onClick={confirmar} disabled={enviando} autoFocus>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
             )}
             {paso === 'listo' && <button type="button" className="btn" onClick={onCerrar}>Listo</button>}
           </footer>

@@ -15,6 +15,7 @@ import ContratoPage from './pages/documentos/ContratoPage'
 import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
 import './App.css'
+import './tema.css'
 
 function App() {
   return (

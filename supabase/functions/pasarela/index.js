@@ -10,6 +10,9 @@
 // idempotencia derivada del cargo. Si (3) falla tras cobrar, se intenta reembolsar
 // y se informa el id del cargo para conciliación manual.
 //
+// Modo: PASARELA_MODO=simulada|culqi. Sin definirlo, usa Culqi si hay CULQI_SECRET_KEY y,
+// si no, el modo simulado de demostración (no mueve dinero; referencia "SIM-…").
+//
 // Secretos (supabase secrets set): CULQI_SECRET_KEY (sk_test_… / sk_live_…) y
 // CULQI_PUBLIC_KEY (pk_test_… / pk_live_…). La llave secreta nunca sale de aquí.
 import { handleCors } from "../_shared/cors.js";
@@ -18,16 +21,21 @@ import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
 import { crearCargo, parseCobroPasarela, reembolsar } from "./culqi.js";
+import { cargoSimulado, esTokenSimulado, modoPasarela, reembolsoSimulado } from "./simulada.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
 
 async function cobrar(admin, perfil, body, correlacion) {
+  const modo = modoPasarela(Deno.env);
   const secretKey = Deno.env.get("CULQI_SECRET_KEY");
-  if (!secretKey) {
+  if (modo === "culqi" && !secretKey) {
     return errorResponse("La pasarela de pagos no está configurada", 503, "PASARELA_NO_CONFIGURADA");
   }
   const datos = parseCobroPasarela(body);
   if (datos.error) return errorResponse(datos.error, 400, "VALIDATION_ERROR");
+  if (modo === "simulada" && !esTokenSimulado(datos.tokenId)) {
+    return errorResponse("Token de pago simulado inválido", 400, "VALIDATION_ERROR");
+  }
 
   const { data: prestamo, error: errorLectura } = await admin
     .from("prestamos").select("id, sucursal_id, estado").eq("id", datos.prestamoId).maybeSingle();
@@ -54,11 +62,13 @@ async function cobrar(admin, perfil, body, correlacion) {
     return errorResponse("El monto supera lo adeudado (saldo + mora) del préstamo", 409, "MONTO_EXCEDE_SALDO");
   }
 
-  const cargo = await crearCargo({
-    secretKey, monto: datos.monto, email: datos.email, tokenId: datos.tokenId,
-    descripcion: "Pago de préstamo a 30 días",
-    metadata: { prestamo_id: datos.prestamoId, clave: datos.idempotencyKey },
-  });
+  const cargo = modo === "simulada"
+    ? cargoSimulado(claveInterna)
+    : await crearCargo({
+      secretKey, monto: datos.monto, email: datos.email, tokenId: datos.tokenId,
+      descripcion: "Pago de préstamo a 30 días",
+      metadata: { prestamo_id: datos.prestamoId, clave: datos.idempotencyKey },
+    });
   if (!cargo.ok) {
     await auditar(admin, {
       perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: datos.prestamoId,
@@ -77,7 +87,9 @@ async function cobrar(admin, perfil, body, correlacion) {
   });
   if (rpcError || !data?.ok) {
     // Se cobró pero no se registró: devolver el dinero y avisar con el id del cargo.
-    const devolucion = await reembolsar({ secretKey, cargoId: cargo.cargoId, monto: datos.monto });
+    const devolucion = modo === "simulada"
+      ? reembolsoSimulado()
+      : await reembolsar({ secretKey, cargoId: cargo.cargoId, monto: datos.monto });
     await auditar(admin, {
       perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: datos.prestamoId,
       metadatos: { medio: "PASARELA", resultado: "COBRADO_SIN_REGISTRO", cargo: cargo.cargoId, reembolsado: devolucion.ok },
@@ -92,7 +104,7 @@ async function cobrar(admin, perfil, body, correlacion) {
 
   await auditar(admin, {
     perfil, correlacion, accion: "CREAR", entidad: "pagos", entidadId: data.pago_id,
-    metadatos: { medio: "PASARELA", cargo: cargo.cargoId },
+    metadatos: { medio: "PASARELA", modo, cargo: cargo.cargoId },
   });
   return json({ pagoId: data.pago_id, cargo: cargo.cargoId, idempotente: false }, 201);
 }
@@ -107,8 +119,10 @@ Deno.serve(async (req) => {
   if (errorRol) return errorRol;
 
   if (req.method === "GET") {
+    const modo = modoPasarela(Deno.env);
     const publicKey = Deno.env.get("CULQI_PUBLIC_KEY") ?? null;
-    return json({ habilitada: Boolean(publicKey && Deno.env.get("CULQI_SECRET_KEY")), publicKey });
+    const habilitada = modo === "simulada" || Boolean(publicKey && Deno.env.get("CULQI_SECRET_KEY"));
+    return json({ habilitada, modo, publicKey: modo === "culqi" ? publicKey : null });
   }
   if (req.method !== "POST") return errorResponse("Use GET o POST", 405, "METHOD_NOT_ALLOWED");
 

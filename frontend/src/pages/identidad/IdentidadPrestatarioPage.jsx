@@ -32,7 +32,8 @@ export default function IdentidadPrestatarioPage() {
     try {
       const respuesta = await consultarDni(dni)
       setResultado(respuesta)
-      if (respuesta.ok) setPaso('confirmacion')
+      // Con identidad verificada se pasa directo al cupo; los datos siguen visibles arriba.
+      if (respuesta.ok) setPaso(respuesta.data?.prestatarioId ? 'elegibilidad' : 'confirmacion')
     } catch {
       setResultado({
         ok: false,
