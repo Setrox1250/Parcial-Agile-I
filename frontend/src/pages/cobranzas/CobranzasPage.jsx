@@ -128,8 +128,8 @@ export default function CobranzasPage({ registro = false }) {
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            Efectivo y pagos en línea se confirman al registrarlos; Yape y transferencia quedan pendientes de
-            verificación del abono (RN-23). Cada pago confirmado genera su comprobante.
+            Efectivo y pagos en línea se confirman al registrarlos; Yape y transferencia quedan pendientes hasta que
+            otro usuario verifique el abono (RN-23). Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -161,13 +161,17 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{PEN.format(p.monto)}</td>
                   <td>{p.medio === 'YAPE' ? 'Yape · ' : ''}{p.referencia ?? '—'}</td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => verificar(p, 'CONFIRMAR')}
-                    >
-                      Confirmar abono
-                    </button>{' '}
+                    {p.registradoPorMi ? (
+                      <span className="etiqueta">Lo confirma otro usuario</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => verificar(p, 'CONFIRMAR')}
+                      >
+                        Confirmar abono
+                      </button>
+                    )}{' '}
                     <button
                       type="button"
                       className="btn btn-secundario"

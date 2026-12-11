@@ -67,7 +67,7 @@ function formatearPrestamo(p) {
   };
 }
 
-function formatearPago(p, mapaFichas) {
+function formatearPago(p, mapaFichas, perfil) {
   return {
     id: p.id,
     prestamoId: p.prestamo_id,
@@ -76,6 +76,8 @@ function formatearPago(p, mapaFichas) {
     referencia: p.referencia,
     estado: p.estado,
     registradoEn: p.registrado_en,
+    // Quien registra un abono no puede confirmarlo.
+    registradoPorMi: p.registra === perfil.auth_user_id,
     confirmadoEn: p.confirmado_en,
     imputadoEn: p.imputado_en,
     sucursal: p.prestamos?.sucursales?.nombre ?? null,
@@ -186,7 +188,7 @@ async function listar(admin, perfil) {
       [...new Set((listaPagos.data ?? []).map((p) => p.prestamos?.prestatario_id).filter(Boolean))],
     );
 
-    const pagosFormateados = (listaPagos.data ?? []).map((p) => formatearPago(p, fichas));
+    const pagosFormateados = (listaPagos.data ?? []).map((p) => formatearPago(p, fichas, perfil));
     return json({
       prestamos: prestamosActivos.map((p) => ({
         ...formatearPrestamo(p),
@@ -223,7 +225,7 @@ async function leerDetalle(admin, perfil, pagoId) {
     if (errorComp) throw new Error("comprobante");
     return {
       data: {
-        pago: formatearPago(pago, fichas),
+        pago: formatearPago(pago, fichas, perfil),
         comprobante: comp
           ? { id: comp.id, serie: comp.serie, numero: Number(comp.numero), emitidoEn: comp.emitido_en }
           : null,
@@ -276,6 +278,13 @@ async function registrar(admin, perfil, body, correlacion) {
         409,
         "PRESTAMO_NO_ACTIVO",
         { estado: data.estado_prestamo ?? null },
+      );
+    }
+    if (data.motivo === "REFERENCIA_DUPLICADA") {
+      return errorResponse(
+        "Ese número de operación ya está usado en otro cobro. Revise el voucher.",
+        409,
+        "REFERENCIA_DUPLICADA",
       );
     }
     if (data.motivo === "MONTO_EXCEDE_SALDO") {
@@ -348,6 +357,13 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
     }
     if (data.motivo === "MONTO_EXCEDE_SALDO") {
       return errorResponse("El monto de la transferencia supera el saldo pendiente actual.", 409, data.motivo);
+    }
+    if (data.motivo === "VERIFICADOR_ES_REGISTRADOR") {
+      return errorResponse(
+        "Otro usuario debe confirmar este abono: usted lo registró.",
+        403,
+        "VERIFICADOR_ES_REGISTRADOR",
+      );
     }
     if (data.motivo === "ESTADO_NO_VERIFICABLE") {
       return errorResponse(

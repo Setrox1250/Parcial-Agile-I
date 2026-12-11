@@ -2,7 +2,7 @@
 --   S1  Préstamo solo a 30 días (una cuota).
 --   S2  El representante de una empresa con préstamo vigente no saca crédito personal.
 --   S3  Mora 1 % diario simple: acumulación, pausa mensual por abono, reanudación,
---       abono solo a mora, abono antes del vencimiento.
+--       abono solo a mora (también la detiene), abono antes del vencimiento.
 --   S4  Medios de pago: efectivo, Yape, transferencia y pasarela.
 --   S5  Un monto mayor a saldo + mora se rechaza sin dejar rastro.
 --   S6  Comprobante: correlativo, desglose = monto, inmutable.
@@ -224,7 +224,7 @@ BEGIN
         (SELECT capital_insoluto FROM public.prestamos WHERE id = v_pl) < 80,
         'S3B: el abono redujo capital insoluto');
 
-    -- C) un pago que solo cubre mora NO detiene la mora
+    -- C) un pago que solo cubre mora también detiene la mora de ese mes
     v_pl := pg_temp.prestamo_una_cuota('71000013', DATE '2026-01-10');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
     v_pago := pg_temp.pagar_el(v_pl, 3.00, DATE '2026-01-15');
@@ -232,10 +232,12 @@ BEGIN
         (SELECT importe_mora FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 3.00
         AND (SELECT importe_capital + importe_interes FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 0,
         'S3C: 3.00 se aplican íntegros a la mora');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 21.00,
-        'S3C: un pago solo de mora no detiene el cobro (21 días = 21.00)');
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 18.00,
-        'S3C: mora pendiente = 21.00 - 3.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.00,
+        'S3C: la mora se detiene tras el pago (5 días = 5.00)');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 2.00,
+        'S3C: mora pendiente = 5.00 - 3.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 10.00,
+        'S3C: en febrero se reanuda sobre el saldo intacto (100.00 x 1 % x 5 días)');
 
     -- D) abono ANTES del vencimiento no detiene la mora posterior
     v_pl := pg_temp.prestamo_una_cuota('71000014', DATE '2026-01-20');
@@ -280,7 +282,8 @@ BEGIN
         (SELECT capital_insoluto FROM public.prestamos WHERE id = v_pl) = 80,
         'S4: un Yape sin verificar no reduce el saldo (RN-23)');
 
-    v_vf := public.verificar_pago(v_pago, 'CONFIRMAR', NULL);
+    -- Confirma un usuario distinto del que registró el cobro.
+    v_vf := public.verificar_pago(v_pago, 'CONFIRMAR', pg_temp.crear_usuario('hu11-verifica@parcial.local'));
     PERFORM pg_temp.assert((v_vf->>'ok')::boolean AND v_vf->>'estado' = 'CONFIRMADO',
         'S4: el Yape verificado pasa a CONFIRMADO');
     PERFORM pg_temp.assert(EXISTS (SELECT 1 FROM public.comprobantes WHERE pago_id = v_pago),
