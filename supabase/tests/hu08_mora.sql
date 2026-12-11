@@ -62,8 +62,11 @@ $$;
 CREATE FUNCTION pg_temp.crear_prestamo_activo(p_dni text, p_vencimiento date)
 RETURNS uuid
 LANGUAGE plpgsql AS $$
-DECLARE v_prestatario uuid; v_prestamo uuid;
+DECLARE v_prestatario uuid; v_prestamo uuid; v_actor uuid := gen_random_uuid();
 BEGIN
+    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Prueba','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
     INSERT INTO public.prestatarios (tipo, estado)
     VALUES ('PERSONA_NATURAL', 'NUEVO') RETURNING id INTO v_prestatario;
     INSERT INTO public.personas_naturales (
@@ -71,6 +74,7 @@ BEGIN
     ) VALUES (
         v_prestatario, p_dni, 'Prueba', 'HU08', 'Mora', DATE '1990-01-01'
     );
+    PERFORM public.registrar_revision_dni(v_prestatario,(now() AT TIME ZONE 'America/Lima')::date,false,v_actor);
     INSERT INTO public.prestamos (
         prestatario_id, sucursal_id, principal, capital_insoluto, reserva_capital,
         tea, plazo_meses, estado, fecha_originacion, desembolsado_en
@@ -120,8 +124,8 @@ BEGIN
     WHERE pn.dni = '70707070';
 
     INSERT INTO public.pagos (
-        prestamo_id, monto, medio, estado, confirmado_en
-    ) VALUES (v_pl, 100, 'EFECTIVO', 'CONFIRMADO', now()) RETURNING id INTO v_pago;
+        prestamo_id, monto, medio, referencia, estado, confirmado_en
+    ) VALUES (v_pl, 100, 'TRANSFERENCIA', 'PRUEBA', 'CONFIRMADO', now()) RETURNING id INTO v_pago;
     INSERT INTO public.pagos_imputaciones (pago_id, cuota_id, importe_capital, importe_interes)
     SELECT v_pago, id, 50, 0 FROM public.cuotas WHERE prestamo_id = v_pl;
     UPDATE public.pagos SET imputado_en = now() WHERE id = v_pago;
@@ -204,6 +208,6 @@ BEGIN
     ), 'S5: el cron diario usa la envoltura con reintentos');
 END $$;
 
-COMMIT;
+ROLLBACK;
 
 SELECT 'HU08: TODAS LAS PRUEBAS SQL PASARON' AS resultado;

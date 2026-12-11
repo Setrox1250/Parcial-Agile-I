@@ -274,7 +274,7 @@ Deno.serve(async (req) => {
   let consultaPrestamos = admin
     .from("prestamos")
     .select(
-      "id, sucursal_id, principal, plazo_meses, tea, estado, fecha_originacion, creado_en, desembolsado_en, sucursales(nombre)",
+      "id, sucursal_id, principal, plazo_meses, tea, estado, fecha_originacion, creado_en, desembolsado_en, representante_evidencia, sucursales(nombre)",
     )
     .eq("prestatario_id", prestatarioId)
     .order("creado_en", { ascending: false })
@@ -394,6 +394,7 @@ Deno.serve(async (req) => {
     fechaOriginacion: p.fecha_originacion,
     creadoEn: p.creado_en,
     desembolsadoEn: p.desembolsado_en,
+    representante: p.representante_evidencia ? { nombre: p.representante_evidencia.nombre, dni: p.representante_evidencia.dni, rol: p.representante_evidencia.rol, fuente: p.representante_evidencia.fuente, comprobadoEn: p.representante_evidencia.comprobado_en, evidenciaReferencia: p.representante_evidencia.evidencia_referencia } : null,
     // Evidencia de desembolso (HU-06/CA-16), si se confirmó.
     desembolso: (() => {
       const d = (desembolsosPorPrestamo.get(p.id) ?? [])[0];

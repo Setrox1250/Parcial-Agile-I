@@ -15,6 +15,8 @@ const MOTIVOS = {
     'Discrepancia de identidad pendiente de corrección autorizada: originación bloqueada.',
   BLOQUEADO_REPRESENTACION_EMPRESA:
     'La empresa requiere un representante con DNI validado y facultades comprobadas antes de originar.',
+  BLOQUEADO_TITULAR_RUC10: 'El titular del RUC 10 debe tener su DNI revisado y sus facultades acreditadas.',
+  DNI_REVISION_PRESENCIAL_PENDIENTE: 'Se requiere la revisión presencial del DNI de hoy.',
   BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA:
     'Es representante de una empresa con un crédito vigente: no puede tomar un préstamo personal mientras la empresa tenga uno.',
   BLOQUEADO_AUDITADO: 'La ficha del prestatario está bloqueada por decisión autorizada.',
@@ -84,15 +86,15 @@ export default function TarjetaElegibilidad({ prestatarioId, onRegistrar }) {
   return (
     <Tarjeta
       titulo="Decisión de crédito · cupo global"
-      accion={
+      accion={typeof onRegistrar === 'function' ? (
         <Boton
           type="button"
           onClick={onRegistrar}
-          disabled={!elegible || typeof onRegistrar !== 'function'}
+          disabled={!elegible}
         >
           Continuar con la oferta
         </Boton>
-      }
+      ) : null}
     >
       <dl className="elegibilidad-cifras">
         <div className="elegibilidad-dato">

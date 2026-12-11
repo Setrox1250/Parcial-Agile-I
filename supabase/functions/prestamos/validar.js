@@ -86,6 +86,9 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin) {
   if (!esUuid(cuerpo.prestatarioId)) {
     return { error: 'Falta el identificador del prestatario (UUID).' };
   }
+  if (cuerpo.representanteId != null && !esUuid(cuerpo.representanteId)) {
+    return { error: 'El representante debe identificarse con un UUID válido.' };
+  }
 
   const { monto, error: errorMonto } = parseMonto(cuerpo.monto);
   if (errorMonto) return { error: errorMonto };
@@ -111,6 +114,7 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin) {
   return {
     datos: {
       prestatarioId: cuerpo.prestatarioId,
+      representanteId: cuerpo.representanteId ?? null,
       monto,
       plazo,
       fecha,
@@ -146,7 +150,11 @@ const MOTIVOS_CONFLICTO = new Set([
   'BLOQUEADO_AUDITADO',
   'BLOQUEADO_INCIDENCIA_IDENTIDAD',
   'BLOQUEADO_REPRESENTACION_EMPRESA',
+  'BLOQUEADO_TITULAR_RUC10',
   'BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA',
+  'REPRESENTANTE_SELECCION_REQUERIDA',
+  'REPRESENTANTE_NO_HABILITADO',
+  'DNI_REVISION_PRESENCIAL_PENDIENTE',
   'MOROSO',
   'EXTRAJUDICIAL',
 ]);

@@ -56,6 +56,71 @@ supabase functions serve  # sirve funciones en http://localhost:54321/functions/
 curl http://localhost:54321/functions/v1/health
 ```
 
+Para usar los proveedores configurados en el archivo local `.env`, sirve las
+funciones con `npx supabase functions serve --env-file .env`. En el frontend,
+`VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` deben apuntar al proyecto local;
+los secretos de proveedores nunca van en variables `VITE_`.
+
+### Flujos de demostración
+
+- El asesor abre **Mi caja** con un monto inicial. Los desembolsos y cobros en
+  efectivo afectan su saldo; las transferencias no afectan el efectivo.
+- En **Reposiciones**, el asesor solicita; el administrador registra el monto y
+  código Hermes, y el asesor registra cada recepción y su precinto. Una entrega
+  incompleta permanece parcial hasta recibir el faltante. El límite de S/ 50 000
+  se comprueba al enviar; si el saldo cambia mientras el dinero está en tránsito,
+  se registra el efectivo efectivamente recibido sin descartarlo. Los avisos son
+  internos; el código Hermes se registra manualmente, sin integración externa.
+- El DNI se consulta por el proveedor y se revisa presencialmente cada día de
+  originación. La revisión manual de la fecha impresa no acredita cancelaciones
+  ni vigencia registral en línea. Para empresas se requiere además acreditar las
+  facultades del representante.
+- **Propuesta pendiente de confirmar con el profesor:** DNI y RUC 10 del mismo
+  titular comparten cupo, mora y bloqueos. Para RUC 20, la deuda y el cupo son
+  de la empresa; cada préstamo empresarial registra al representante que actuó
+  y una copia de su acreditación. No implica garantía personal. Los préstamos
+  históricos sin representante identificado no se atribuyen automáticamente.
+- Desde el expediente se puede descargar un borrador PDF con los datos y el
+  cronograma. No acredita firmas y requiere revisión de los términos legales.
+
+Las pruebas SQL de `supabase/tests/` que terminan en `ROLLBACK` no conservan
+sus datos. Las pruebas de concurrencia autocontenidas son
+`python3 supabase/tests/cupo_concurrencia.py` y
+`python3 supabase/tests/cupo_dni_ruc10_concurrencia.py` y
+`python3 supabase/tests/caja_concurrencia.py`; requieren Docker local y limpian
+únicamente sus propios registros de prueba.
+
+## Pasarelas de pago
+
+La función `pasarela` ofrece cada pasarela que tenga sus dos llaves configuradas.
+Mercado Pago es la principal (tarjeta y Yape en línea) y Culqi queda de respaldo
+(solo tarjeta). Efectivo, Yape con número de operación y transferencia no
+dependen de ninguna pasarela.
+
+| Secreto | Uso |
+|---|---|
+| `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_PUBLIC_KEY` | Mercado Pago |
+| `CULQI_SECRET_KEY`, `CULQI_PUBLIC_KEY` | Culqi |
+| `PASARELA_PROVEEDORES` (opcional) | Limita u ordena, p. ej. `culqi` retira Mercado Pago |
+
+Plan de emergencia sin cuenta de pasarela: `PASARELA_PROVEEDORES=simulada` ofrece
+un cobro con tarjeta de demostración. No mueve dinero, la referencia empieza con
+`SIM-` y nunca se activa si no se la nombra. Con
+`PASARELA_PROVEEDORES=mercadopago,simulada` aparecen las dos.
+
+## Fondo por sucursal
+
+Cada sucursal presta de `sucursales.capital_asignado` (S/ 50 000 por defecto); los
+cobros confirmados lo reponen. La cartera muestra el disponible.
+
+Pruebas con las credenciales de prueba de Mercado Pago (Perú):
+
+- Yape: celular `111111111`, código `123456` (aprobado); `111111113` simula saldo insuficiente.
+- Tarjeta: `5031 7557 3453 0604`, CVV `123`, vence `11/30`, titular `APRO` (aprobado) u `OTHE` (rechazado), documento `123456789`.
+
+En local, poner los secretos en `supabase/functions/.env` (ignorado por git) y
+reiniciar las funciones.
+
 ## Despliegue (Supabase CLI)
 
 ### Una vez por proyecto

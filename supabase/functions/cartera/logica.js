@@ -2,8 +2,8 @@
 // Módulo puro, sin I/O (testeable): fechas de negocio en America/Lima.
 //
 //   * Listado inicial = préstamos de la sucursal del usuario que están vigentes
-//     en el mes actual (alguna cuota impaga vence dentro del mes) + los morosos.
-//     Los PAGADOS y los judiciales (expediente EXTRAJUDICIAL abierto) no se ven
+//     en el mes actual (desembolsados y con saldo por cobrar, aunque venzan el
+//     mes siguiente) + los morosos. Los PAGADOS y los judiciales (expediente EXTRAJUDICIAL abierto) no se ven
 //     salvo que se busquen; tampoco los préstamos de otras sucursales.
 //   * Colores: ROJO moroso (cuota vencida impaga) · AMARILLO vence hoy ·
 //     VERDE vence en la semana actual · NEGRO pagado.
@@ -21,14 +21,6 @@ function aUtc(fecha) {
 
 function aTexto(date) {
   return date.toISOString().slice(0, 10);
-}
-
-// Primer y último día del mes de `hoy` (YYYY-MM-DD).
-export function rangoMes(hoy) {
-  const d = aUtc(hoy);
-  const inicio = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-  const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
-  return { inicio: aTexto(inicio), fin: aTexto(fin) };
 }
 
 // Semana actual lunes–domingo (semana ISO, convención peruana).
@@ -77,12 +69,10 @@ export function clasificarPrestamo({ estado, cuotas, hoy }) {
 //   - solo préstamos ACTIVOS (los PAGADOS se ocultan; los pendientes de desembolso
 //     tienen su propia pantalla);
 //   - sin expediente judicial/extrajudicial abierto;
-//   - morosos, o con alguna cuota impaga que vence dentro del mes actual.
-export function esVisibleEnListadoInicial({ estado, judicial, clasificacion, cuotas, hoy }) {
-  if (estado !== 'ACTIVO' || judicial) return false;
-  if (clasificacion.moroso) return true;
-  const { inicio, fin } = rangoMes(hoy);
-  return cuotas.some((c) => Number(c.saldo) > UMBRAL && c.vencimiento >= inicio && c.vencimiento <= fin);
+//   - todo lo que sigue vigente (con saldo por cobrar), moroso o no. Un préstamo
+//     a 30 días desembolsado hoy vence el mes siguiente y ya es cartera del mes.
+export function esVisibleEnListadoInicial({ estado, judicial, clasificacion }) {
+  return estado === 'ACTIVO' && !judicial && clasificacion.semaforo !== 'NEGRO';
 }
 
 const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
@@ -95,6 +85,11 @@ export function compararFilas(a, b) {
   if (oa !== ob) return oa - ob;
   if (a.semaforo === 'ROJO') return b.diasAtraso - a.diasAtraso;
   return String(a.proximoVencimiento ?? '9999').localeCompare(String(b.proximoVencimiento ?? '9999'));
+}
+
+// Palabras de una búsqueda por nombre (todas deben coincidir).
+export function palabrasBusqueda(texto) {
+  return String(texto ?? '').split(' ').filter(Boolean).slice(0, 6);
 }
 
 // Texto de búsqueda → { dni } | { ruc } | { texto } | { error }.

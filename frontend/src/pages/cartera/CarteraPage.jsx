@@ -75,7 +75,7 @@ export default function CarteraPage() {
           <p>
             {buscando
               ? 'Resultado de la búsqueda en todas las sucursales (incluye pagados y judiciales).'
-              : 'Préstamos vigentes del mes en tu sucursal y morosos. Los pagados, judiciales y de otras sucursales aparecen al buscarlos.'}
+              : 'Préstamos vigentes y morosos de tu sucursal. Los pagados, judiciales y de otras sucursales aparecen al buscarlos.'}
           </p>
         </div>
         <span className="modulo-contador">{filas.length} préstamos</span>
@@ -150,7 +150,7 @@ export default function CarteraPage() {
         {cargando ? (
           <p className="cargando">Cargando cartera…</p>
         ) : filas.length === 0 ? (
-          <p className="cargando">{buscando ? 'No se encontraron préstamos para esa búsqueda.' : 'No hay préstamos vigentes este mes ni morosos en tu sucursal.'}</p>
+          <p className="cargando">{buscando ? 'No se encontraron préstamos para esa búsqueda.' : 'No hay préstamos vigentes ni morosos en tu sucursal.'}</p>
         ) : (
           <div className="cobranza-tabla-envoltura">
             <table className="tabla cartera-tabla">
@@ -158,13 +158,11 @@ export default function CarteraPage() {
                 <tr>
                   <th>Estado</th>
                   <th>Cliente</th>
-                  <th>Documento</th>
                   <th>Vence</th>
-                  <th>Atraso</th>
                   <th>Saldo</th>
                   <th>Mora</th>
                   <th>Total adeudado</th>
-                  <th>Sucursal</th>
+                  {buscando && <th>Sucursal</th>}
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -179,14 +177,18 @@ export default function CarteraPage() {
                           {f.judicial ? 'Judicial' : SEMAFORO[f.semaforo] ?? 'Vigente'}
                         </span>
                       </td>
-                      <td>{f.prestatario.nombre ?? '—'}</td>
-                      <td>{f.prestatario.documento ?? '—'}</td>
-                      <td>{fecha(f.proximoVencimiento)}</td>
-                      <td>{f.diasAtraso > 0 ? `${f.diasAtraso} d` : '—'}</td>
+                      <td>
+                        {f.prestatario.nombre ?? '—'}
+                        <small className="cartera-detalle">{f.prestatario.documento ?? '—'}</small>
+                      </td>
+                      <td className="cartera-vence">
+                        {fecha(f.proximoVencimiento)}
+                        {f.diasAtraso > 0 && <small className="cartera-detalle">{f.diasAtraso} d de atraso</small>}
+                      </td>
                       <td>{soles(f.saldo)}</td>
                       <td>{f.mora > 0 ? soles(f.mora) : '—'}</td>
                       <td><strong>{soles(f.totalAdeudado)}</strong></td>
-                      <td>{f.sucursal ?? '—'}{f.otraSucursal ? ' (otra sucursal)' : ''}</td>
+                      {buscando && <td>{f.sucursal ?? '—'}{f.otraSucursal ? ' (otra sucursal)' : ''}</td>}
                       <td className="cartera-acciones">
                         {cobrable && (
                           <button type="button" className="btn" onClick={() => navegar(`/cobranzas/registrar?prestamo=${f.id}`)}>

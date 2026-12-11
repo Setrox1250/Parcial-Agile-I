@@ -55,7 +55,7 @@ export default function ResultadoIdentidad({ resultado, onNuevaConsulta }) {
         </dl>
         <p className="nota">
           El nombre proviene del proveedor de identidad y no se edita manualmente. La
-          vigencia del DNI no es verificable con el proveedor actual (pendiente).
+          proveedor no comprueba la caducidad ni la vigencia registral del DNI.
         </p>
       </Tarjeta>
     )

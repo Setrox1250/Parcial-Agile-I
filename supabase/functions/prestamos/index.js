@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
     p_creado_por: perfil.auth_user_id,
     p_idempotency_key: datos.idempotencyKey,
     p_cuotas: cuotas,
+    p_representante_id: datos.representanteId,
   });
 
   if (errorRpc || !data) {

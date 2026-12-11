@@ -81,6 +81,16 @@ BEGIN
 END;
 $$;
 
+CREATE TEMP TABLE actor_caja_hu07(actor uuid NOT NULL);
+DO $$
+DECLARE v_actor uuid := pg_temp.crear_usuario('hu07-test-caja@parcial.local');
+BEGIN
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Caja HU07','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
+    PERFORM public.abrir_caja_asesor(v_actor,50000);
+    INSERT INTO actor_caja_hu07 VALUES(v_actor);
+END $$;
+
 -- Crea un prestatario de prueba con su préstamo directamente en estado ACTIVO
 -- (esta rama puede correr antes del desembolso de HU-06).
 CREATE FUNCTION pg_temp.crear_activo(p_dni text, p_sucursal text, p_principal numeric)
@@ -191,9 +201,9 @@ END $$;
 DO $$
 DECLARE v_pl uuid; v JSONB; v_id uuid; v_est text; v_conf boolean; v_misma boolean; v_ref text;
 BEGIN
-    v_pl := pg_temp.crear_activo('23232323', 'TRU', 2000);
+    v_pl := pg_temp.crear_activo_con_cuotas('23232323', 'TRU', 2000);
 
-    v := public.registrar_pago(v_pl, 150.50, 'EFECTIVO', 'REF-NO-DEBE-QUEDAR', NULL, 'hu07-s4-efectivo');
+    v := public.registrar_pago(v_pl, 150.50, 'EFECTIVO', 'REF-NO-DEBE-QUEDAR', (SELECT actor FROM actor_caja_hu07), 'hu07-s4-efectivo');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S4: efectivo registrado');
     v_id := (v->>'pago_id')::uuid;
     PERFORM pg_temp.assert(v->>'estado' = 'CONFIRMADO', 'S4: efectivo -> CONFIRMADO directo');
@@ -209,8 +219,8 @@ BEGIN
     PERFORM pg_temp.assert(v_ref IS NULL, 'S4: el efectivo no guarda referencia');
     PERFORM pg_temp.assert((SELECT COUNT(*) FROM public.pagos WHERE idempotency_key = 'hu07-s4-efectivo') = 1,
         'S4: un solo pago con la idempotency_key (RN-31)');
-    PERFORM pg_temp.assert((SELECT imputado_en IS NULL FROM public.pagos WHERE id = v_id),
-        'S4: imputado_en NULL -> cobro por imputar (RN-11, espera HU-05)');
+    PERFORM pg_temp.assert((SELECT imputado_en IS NOT NULL FROM public.pagos WHERE id = v_id),
+        'S4: el efectivo confirmado se imputa inmediatamente');
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -219,7 +229,7 @@ END $$;
 DO $$
 DECLARE v_pl uuid; v JSONB; v_id uuid; v_est text; v_fecha timestamptz;
 BEGIN
-    v_pl := pg_temp.crear_activo('24242424', 'CBO', 1500);
+    v_pl := pg_temp.crear_activo_con_cuotas('24242424', 'CBO', 1500);
 
     v := public.registrar_pago(v_pl, 300, 'TRANSFERENCIA', 'CCI-778899', NULL, NULL);
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S5: transferencia registrada');
@@ -307,8 +317,8 @@ BEGIN
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PAGO_INEXISTENTE',
         'S8: pago inexistente -> PAGO_INEXISTENTE (CA-26)');
 
-    v_pl := pg_temp.crear_activo('27272727', 'TRU', 1000);
-    v := public.registrar_pago(v_pl, 10, 'EFECTIVO', NULL, NULL, NULL);
+    v_pl := pg_temp.crear_activo_con_cuotas('27272727', 'TRU', 1000);
+    v := public.registrar_pago(v_pl, 10, 'EFECTIVO', NULL, (SELECT actor FROM actor_caja_hu07), NULL);
     v_id := (v->>'pago_id')::uuid;
 
     v := public.verificar_pago(v_id, 'BORRAR', NULL);
@@ -425,7 +435,7 @@ BEGIN
     -- Cuotas: 1 = 500 cap + 50 int (total 550); 2 = 500 cap + 50 int (total 550)
 
     -- Pago 1: parcial a la cuota 1 (prioriza capital, RN-22)
-    v := public.registrar_pago(v_pl, 120, 'EFECTIVO', NULL, NULL, 'hu07-s12-p1');
+    v := public.registrar_pago(v_pl, 120, 'EFECTIVO', NULL, (SELECT actor FROM actor_caja_hu07), 'hu07-s12-p1');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S12: efectivo imputable registrado sin error');
     v_pago := (v->>'pago_id')::uuid;
 
@@ -458,7 +468,7 @@ BEGIN
         'S12: re-imputar es idempotente (YA_IMPUTADO)');
 
     -- Pago 2: cubre el resto de la cuota 1 (550 - 120 = 430) -> PAGADA
-    v := public.registrar_pago(v_pl, 430, 'EFECTIVO', NULL, NULL, 'hu07-s12-p2');
+    v := public.registrar_pago(v_pl, 430, 'EFECTIVO', NULL, (SELECT actor FROM actor_caja_hu07), 'hu07-s12-p2');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S12: segundo efectivo registrado');
     SELECT estado INTO v_est FROM public.cuotas WHERE prestamo_id = v_pl AND numero = 1;
     PERFORM pg_temp.assert(v_est = 'PAGADA', 'S12: cuota 1 PAGADA al cubrirse (RN-20)');
@@ -468,7 +478,7 @@ BEGIN
     PERFORM pg_temp.assert(v_cap_ins = 500, 'S12: capital_insoluto 500 tras amortizar 380');
 
     -- Pago 3: cubre la cuota 2 completa -> préstamo PAGADO (RN-25)
-    v := public.registrar_pago(v_pl, 550, 'EFECTIVO', NULL, NULL, 'hu07-s12-p3');
+    v := public.registrar_pago(v_pl, 550, 'EFECTIVO', NULL, (SELECT actor FROM actor_caja_hu07), 'hu07-s12-p3');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S12: tercer efectivo registrado');
     SELECT estado, capital_insoluto INTO v_est_prestamo, v_cap_ins
       FROM public.prestamos WHERE id = v_pl;
@@ -479,6 +489,6 @@ BEGIN
         'S12: las 2 cuotas PAGADAS');
 END $$;
 
-COMMIT;
+ROLLBACK;
 
 SELECT 'HU07: TODAS LAS PRUEBAS SQL PASARON' AS resultado;

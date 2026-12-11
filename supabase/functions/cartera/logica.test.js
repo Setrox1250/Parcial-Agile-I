@@ -1,16 +1,15 @@
 // Pruebas unitarias del semáforo y del listado inicial (lineamientos 12/2026).
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
-  rangoMes, rangoSemana, diasEntre, clasificarPrestamo,
-  esVisibleEnListadoInicial, compararFilas, parseBusqueda, hoyLima,
+  rangoSemana, diasEntre, clasificarPrestamo,
+  esVisibleEnListadoInicial, compararFilas, parseBusqueda, hoyLima, palabrasBusqueda,
 } from './logica.js';
 
-// Miércoles 2026-12-09: semana lun 7-dic … dom 13-dic; mes dic 1 … 31.
+// Miércoles 2026-12-09: semana lun 7-dic … dom 13-dic.
 const HOY = '2026-12-09';
 const cuota = (vencimiento, saldo = 100) => ({ vencimiento, saldo });
 
-Deno.test('rangos de mes y de semana (lunes a domingo)', () => {
-  assertEquals(rangoMes(HOY), { inicio: '2026-12-01', fin: '2026-12-31' });
+Deno.test('rango de semana (lunes a domingo)', () => {
   assertEquals(rangoSemana(HOY), { inicio: '2026-12-07', fin: '2026-12-13' });
   assertEquals(rangoSemana('2026-12-13'), { inicio: '2026-12-07', fin: '2026-12-13' }, 'domingo');
   assertEquals(rangoSemana('2026-12-07'), { inicio: '2026-12-07', fin: '2026-12-13' }, 'lunes');
@@ -52,15 +51,14 @@ Deno.test('un abono parcial no cambia el color: sigue ROJO mientras quede saldo 
   assertEquals(r.semaforo, 'ROJO');
 });
 
-Deno.test('listado inicial: vigentes del mes + morosos; sin pagados ni judiciales', () => {
+Deno.test('listado inicial: vigentes + morosos; sin pagados ni judiciales', () => {
   const visible = (estado, cuotas, judicial = false) =>
     esVisibleEnListadoInicial({
-      estado, judicial, cuotas, hoy: HOY,
+      estado, judicial,
       clasificacion: clasificarPrestamo({ estado, cuotas, hoy: HOY }),
     });
   assertEquals(visible('ACTIVO', [cuota('2026-12-20')]), true, 'vence este mes');
-  assertEquals(visible('ACTIVO', [cuota('2026-12-31')]), true, 'último día del mes');
-  assertEquals(visible('ACTIVO', [cuota('2027-01-05')]), false, 'vence el mes siguiente');
+  assertEquals(visible('ACTIVO', [cuota('2027-01-08')]), true, 'desembolsado hoy, vence el mes siguiente');
   assertEquals(visible('ACTIVO', [cuota('2026-09-01')]), true, 'moroso de meses anteriores');
   assertEquals(visible('PAGADO', [cuota('2026-12-05', 0)]), false, 'pagado oculto');
   assertEquals(visible('ACTIVO', [cuota('2026-09-01')], true), false, 'judicial oculto aunque sea moroso');
@@ -88,6 +86,11 @@ Deno.test('búsqueda: DNI, RUC, nombre y entradas peligrosas', () => {
   assertEquals(parseBusqueda('Pérez, Juan').texto, 'Pérez Juan');
   assertEquals(parseBusqueda('a),dni.eq.1(b').texto, 'a dni.eq.1 b');
   assertEquals(parseBusqueda('x'.repeat(81)).error !== null, true);
+});
+
+Deno.test('búsqueda por nombre completo: una condición por palabra', () => {
+  assertEquals(palabrasBusqueda(parseBusqueda('  Ana   Pérez, Soto ').texto), ['Ana', 'Pérez', 'Soto']);
+  assertEquals(palabrasBusqueda('a b c d e f g h').length, 6);
 });
 
 Deno.test('hoyLima respeta America/Lima (UTC-5)', () => {

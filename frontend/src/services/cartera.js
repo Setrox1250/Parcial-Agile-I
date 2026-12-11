@@ -1,7 +1,7 @@
 import { llamarFuncion } from './supabase.js'
 
 // Cartera de la sucursal con semáforo (lineamientos 12/2026).
-//   listarCartera()        → listado inicial: vigentes del mes + morosos de la sucursal.
+//   listarCartera()        → listado inicial: vigentes + morosos de la sucursal.
 //   listarCartera('texto') → búsqueda por DNI, RUC o nombre en todas las sucursales,
 //                            incluidos pagados y judiciales.
 // Resultado: { ok: true, data: { modo, hoy, prestamos: [fila] } } | { ok: false, error }

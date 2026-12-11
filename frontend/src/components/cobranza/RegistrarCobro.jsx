@@ -3,13 +3,16 @@ import Dialogo from '../ui/Dialogo.jsx'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { registrarPago } from '../../services/pagos.js'
-import { cobrarConTarjeta, configuracionPasarela, obtenerTokenTarjeta } from '../../services/pasarela.js'
+import { cobrarEnLinea, configuracionPasarela } from '../../services/pasarela.js'
+import PagoEnLinea from './PagoEnLinea.jsx'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
+import { correoValido } from '../../utils/correo.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
-const NOMBRE_MEDIO = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia', PASARELA: 'Tarjeta (Culqi)' }
+const NOMBRE_MEDIO = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia' }
+const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape en línea' }
 
 const PASOS = [
   { titulo: 'Datos del cobro', descripcion: 'Cuotas, monto y medio' },
@@ -48,7 +51,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const [medio, setMedio] = useState('EFECTIVO')
   const [referencia, setReferencia] = useState('')
   const [email, setEmail] = useState('')
-  const [pasarela, setPasarela] = useState(null)
+  const [opcionesEnLinea, setOpcionesEnLinea] = useState([])
   const navegar = useNavigate()
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -59,7 +62,16 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const solicitudCuotas = useRef(0)
 
   useEffect(() => {
-    configuracionPasarela().then((r) => r.ok && setPasarela(r.data))
+    configuracionPasarela().then((r) => {
+      if (!r.ok) return
+      setOpcionesEnLinea((r.data.proveedores ?? []).flatMap((p) => p.metodos.map((metodo) => ({
+        valor: `${p.id}:${metodo}`,
+        proveedor: p.id,
+        metodo,
+        publicKey: p.publicKey,
+        etiqueta: `${NOMBRE_METODO[metodo] ?? metodo} (${p.nombre})`,
+      }))))
+    })
   }, [])
 
   const prestamo = prestamos.find((p) => p.id === prestamoId) ?? inicial
@@ -70,7 +82,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const saldoPendiente = cuotas.reduce((total, c) => total + c.totalAdeudado, 0)
   const siguienteCuota = cuotasPendientes[0]
   const requiereReferencia = medio === 'TRANSFERENCIA' || medio === 'YAPE'
-  const tarjeta = medio === 'PASARELA'
+  const enLinea = opcionesEnLinea.find((o) => o.valor === medio) ?? null
+  const nombreMedioElegido = enLinea?.etiqueta ?? NOMBRE_MEDIO[medio]
 
   function aplicarCuotas(lista) {
     const sig = lista.find((c) => c.totalAdeudado > 0)
@@ -157,61 +170,64 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
       setError(medio === 'YAPE' ? 'El pago por Yape requiere el número de operación.' : 'La transferencia requiere la referencia del abono.')
       return
     }
-    if (tarjeta && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Ingrese un correo válido para el pago con tarjeta.')
+    if (enLinea && !correoValido(email)) {
+      setError('Ingrese un correo real del cliente (por ejemplo, nombre@gmail.com). La pasarela no admite dominios .test.')
       return
     }
     setError(null)
     setPaso('confirmar')
   }
 
+  function terminar(pago, idempotente, comprobante = null) {
+    setResultado({ pago, idempotente, comprobante })
+    setPaso('listo')
+    setClaveIdempotencia(crypto.randomUUID())
+    onRegistrado?.(pago)
+  }
+
+  // Efectivo, Yape con número de operación y transferencia.
   async function confirmar() {
     setEnviando(true)
     try {
-      let respuesta
-      if (tarjeta) {
-        // Culqi Checkout genera el token en el navegador; el cargo lo hace el servidor.
-        let tokenId
-        if (pasarela.modo === 'simulada') {
-          // Modo demostración: no hay formulario de tarjeta ni dinero real.
-          tokenId = `tkn_sim_${crypto.randomUUID().replaceAll('-', '')}`
-        } else {
-          try {
-            tokenId = await obtenerTokenTarjeta({ publicKey: pasarela.publicKey, monto: Number(monto), titulo: 'Pago de préstamo' })
-          } catch (e) {
-            setDialogo({ titulo: 'Pago con tarjeta no completado', mensaje: e.message })
-            return
-          }
-        }
-        const cobro = await cobrarConTarjeta({
-          prestamoId, monto: Number(monto), tokenId, email: email.trim(), idempotencyKey: claveIdempotencia,
-        })
-        if (!cobro.ok) {
-          setDialogo({ titulo: 'No se pudo cobrar con tarjeta', mensaje: cobro.error.message })
-          return
-        }
-        respuesta = { ok: true, data: { pago: { id: cobro.data.pagoId, estado: 'CONFIRMADO', monto: Number(monto) }, idempotente: cobro.data.idempotente } }
-      } else {
-        respuesta = await registrarPago({
-          prestamoId,
-          monto: Number(monto),
-          medio,
-          referencia: requiereReferencia ? referencia.trim() : '',
-          idempotencyKey: claveIdempotencia,
-        })
-      }
+      const respuesta = await registrarPago({
+        prestamoId,
+        monto: Number(monto),
+        medio,
+        referencia: requiereReferencia ? referencia.trim() : '',
+        idempotencyKey: claveIdempotencia,
+      })
       if (!respuesta.ok) {
-        setDialogo({
-          titulo: 'No se pudo registrar el cobro',
-          mensaje: respuesta.error.message,
-        })
+        setDialogo({ titulo: 'No se pudo registrar el cobro', mensaje: respuesta.error.message })
         return
       }
       const { pago, idempotente } = respuesta.data
-      setResultado({ pago, idempotente, comprobante: respuesta.data.comprobante ?? null })
-      setPaso('listo')
-      setClaveIdempotencia(crypto.randomUUID())
-      onRegistrado?.(pago)
+      terminar(pago, idempotente, respuesta.data.comprobante ?? null)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  // La pasarela entrega el token; el servidor cobra y registra.
+  async function confirmarEnLinea(datosToken) {
+    setEnviando(true)
+    try {
+      const cobro = await cobrarEnLinea({
+        email: email.trim(),
+        ...datosToken,
+        proveedor: enLinea.proveedor,
+        metodo: enLinea.metodo,
+        prestamoId,
+        monto: Number(monto),
+        idempotencyKey: claveIdempotencia,
+      })
+      if (!cobro.ok) {
+        // Tras un rechazo definitivo el siguiente intento es otra operación; si
+        // el resultado es incierto se conserva la clave para no cobrar dos veces.
+        if (cobro.error.code === 'PAGO_RECHAZADO') setClaveIdempotencia(crypto.randomUUID())
+        setDialogo({ titulo: 'No se pudo completar el cobro', mensaje: cobro.error.message })
+        return
+      }
+      terminar({ id: cobro.data.pagoId, estado: 'CONFIRMADO', monto: Number(monto) }, cobro.data.idempotente)
     } finally {
       setEnviando(false)
     }
@@ -358,17 +374,15 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Medio
               <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
                 <option value="EFECTIVO">Efectivo</option>
-                <option value="YAPE">Yape</option>
+                <option value="YAPE">Yape (con número de operación)</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
-                {pasarela?.habilitada && (
-                  <option value="PASARELA">{pasarela.modo === 'simulada' ? 'Tarjeta (simulado)' : 'Tarjeta (Culqi)'}</option>
-                )}
+                {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
               </select>
             </label>
 
-            {tarjeta && (
+            {enLinea && (
               <label>
-                Correo del pagador (para el recibo de la tarjeta)
+                Correo del pagador (lo exige la pasarela)
                 <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@correo.com" required disabled={enviando} />
               </label>
             )}
@@ -399,21 +413,29 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <p className="cobranza-confirmacion-nota">
               {medio === 'EFECTIVO'
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
-                : tarjeta
-                  ? (pasarela?.modo === 'simulada'
-                    ? 'Modo demostración: el cobro con tarjeta se simula, no se mueve dinero real. El pago queda confirmado y se emite el comprobante.'
-                    : 'Se abrirá el formulario seguro de Culqi para ingresar la tarjeta; al aprobarse el cargo el pago queda confirmado.')
-                  : 'Yape y transferencia quedan pendientes de verificación del abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
+                : enLinea
+                  ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
+                  : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
               <div><dt>Sucursal</dt><dd>{prestamo.sucursal ?? '—'}</dd></div>
               <div><dt>Cuotas incluidas</dt><dd>{seleccion.length ? seleccion.join(', ') : 'Abono a cuenta (sin selección)'}</dd></div>
               <div><dt>Monto</dt><dd>{PEN.format(Number(monto))}</dd></div>
-              <div><dt>Medio</dt><dd>{NOMBRE_MEDIO[medio]}</dd></div>
+              <div><dt>Medio</dt><dd>{nombreMedioElegido}</dd></div>
               {requiereReferencia && <div><dt>Referencia</dt><dd>{referencia.trim()}</dd></div>}
               <div><dt>Saldo restante</dt><dd>{PEN.format(Math.max(0, Math.round((saldoPendiente - Number(monto)) * 100) / 100))}</dd></div>
             </dl>
+            {enLinea && (
+              <PagoEnLinea
+                opcion={enLinea}
+                monto={Number(monto)}
+                email={email.trim()}
+                enviando={enviando}
+                onToken={confirmarEnLinea}
+                onFallo={(mensaje) => setDialogo({ titulo: 'Pago en línea no completado', mensaje })}
+              />
+            )}
           </div>
         )}
 
@@ -424,7 +446,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 ? 'Este cobro ya estaba registrado: no se duplicó (idempotencia).'
                 : resultado.pago.estado === 'CONFIRMADO'
                   ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado.`
-                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: aguarda verificación del abono.`}
+                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: otro usuario debe verificar el abono.`}
             </p>
             <p className="cargando">
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.
@@ -446,7 +468,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             {paso === 'confirmar' && (
               <button type="button" className="btn btn-secundario" onClick={() => setPaso('datos')} disabled={enviando}>Volver a modificar</button>
             )}
-            {paso === 'confirmar' && (
+            {paso === 'confirmar' && !enLinea && (
               <button type="button" className="btn" onClick={confirmar} disabled={enviando} autoFocus>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
             )}
             {paso === 'listo' && <button type="button" className="btn" onClick={onCerrar}>Listo</button>}

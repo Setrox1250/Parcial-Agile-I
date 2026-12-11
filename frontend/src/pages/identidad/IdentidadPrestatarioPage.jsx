@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import DniForm from '../../components/identidad/DniForm.jsx'
 import ResultadoIdentidad from '../../components/identidad/ResultadoIdentidad.jsx'
+import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
 import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
@@ -32,8 +33,8 @@ export default function IdentidadPrestatarioPage() {
     try {
       const respuesta = await consultarDni(dni)
       setResultado(respuesta)
-      // Con identidad verificada se pasa directo al cupo; los datos siguen visibles arriba.
-      if (respuesta.ok) setPaso(respuesta.data?.prestatarioId ? 'elegibilidad' : 'confirmacion')
+      // La confirmación no se salta: ahí se registra la revisión presencial del DNI.
+      if (respuesta.ok) setPaso('confirmacion')
     } catch {
       setResultado({
         ok: false,
@@ -75,6 +76,7 @@ export default function IdentidadPrestatarioPage() {
             </Boton>
           </div>
           <ResultadoIdentidad resultado={resultado} onNuevaConsulta={volverAIdentidad} />
+          {resultado.data?.prestatarioId && <RevisionPresencial personaId={resultado.data.prestatarioId} />}
           <Tarjeta titulo="Continuar a elegibilidad">
             <p className="nota">
               La identidad fue verificada por el proveedor. Revisa los datos de solo lectura y

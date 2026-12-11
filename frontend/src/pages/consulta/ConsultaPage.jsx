@@ -6,9 +6,12 @@ import Boton from '../../components/ui/Boton.jsx'
 import Spinner from '../../components/ui/Spinner.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
+import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
+import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import { listarPrestatarios, obtenerHistorial } from '../../services/consulta.js'
 import { estadoCuota as estadoCuotaDerivado } from '../../utils/cobranza.js'
 import { soles } from '../../utils/dinero.js'
+import { descargarContrato } from '../../utils/contrato.js'
 import './consulta.css'
 
 const MOTIVOS_BLOQUEO = {
@@ -19,6 +22,8 @@ const MOTIVOS_BLOQUEO = {
     'Representante de una empresa con crédito vigente: no puede tomar un préstamo personal.',
   BLOQUEADO_REPRESENTACION_EMPRESA:
     'Empresa sin representante con DNI validado y facultades comprobadas.',
+  BLOQUEADO_TITULAR_RUC10: 'El titular del RUC 10 requiere DNI revisado y facultades acreditadas.',
+  DNI_REVISION_PRESENCIAL_PENDIENTE: 'Se requiere la revisión presencial del DNI de hoy.',
   BLOQUEADO_AUDITADO: 'La ficha está bloqueada por decisión autorizada.',
 }
 
@@ -55,7 +60,8 @@ function estadoPrestamo(estado) {
   }
 }
 
-function PrestamoFila({ prestamo, expandido, onAlternar, onCobrar }) {
+function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
+  const [errorPdf, setErrorPdf] = useState(false)
   const { sucursal, principal, tea, fechaOriginacion, estado, desembolso } = prestamo
   const cuotas = prestamo.cuotas ?? []
   const pagos = prestamo.pagos ?? []
@@ -86,6 +92,12 @@ function PrestamoFila({ prestamo, expandido, onAlternar, onCobrar }) {
           <td colSpan={8}>
             <div className="consulta-detalle-cabecera">
               <h4>Cuotas del préstamo</h4>
+              <Boton type="button" variante="secundario" onClick={async () => {
+                setErrorPdf(false)
+                try { await descargarContrato(prestamo, cliente) } catch { setErrorPdf(true) }
+              }}>
+                Descargar borrador PDF
+              </Boton>
               {cobrable && (
                 <Boton
                   type="button"
@@ -98,6 +110,8 @@ function PrestamoFila({ prestamo, expandido, onAlternar, onCobrar }) {
                 </Boton>
               )}
             </div>
+            {errorPdf && <Alerta tipo="error">No se pudo generar el PDF. Inténtelo nuevamente.</Alerta>}
+            {prestamo.representante && <p>Representante registrado: {prestamo.representante.nombre} · DNI {prestamo.representante.dni} · Evidencia: {prestamo.representante.evidenciaReferencia}</p>}
             <div className={`consulta-estado-prestamo consulta-estado-prestamo--${estadoActual.badge}`}>
               <span>Estado del préstamo</span>
               <strong>{estadoActual.texto}</strong>
@@ -199,6 +213,7 @@ export default function ConsultaPage() {
   const [cargandoHistorial, setCargandoHistorial] = useState(false)
   const [pestana, setPestana] = useState('prestamos')
   const [expandido, setExpandido] = useState(null)
+  const [revisionDni, setRevisionDni] = useState(0)
   const solicitud = useRef(0)
 
   useEffect(() => {
@@ -357,6 +372,13 @@ export default function ConsultaPage() {
                     {elegibilidad.bloqueos.map((b) => MOTIVOS_BLOQUEO[b] ?? b).join(' ')}
                   </Alerta>
                 )}
+                {cliente.tipo === 'PERSONA_NATURAL' && (
+                  <Alerta tipo="info">
+                    La consulta de identidad no comprueba la vigencia registral del DNI.
+                  </Alerta>
+                )}
+                {cliente.tipo === 'PERSONA_NATURAL' && <RevisionPresencial personaId={cliente.id} onGuardado={() => { setRevisionDni((r) => r + 1); actualizarHistorial() }} />}
+                <TarjetaElegibilidad key={`${cliente.id}-${elegibilidad?.ocupado}-${revisionDni}`} prestatarioId={cliente.id} />
               </div>
 
               <nav className="ficha-pestanas" aria-label="Secciones del expediente">
@@ -399,7 +421,7 @@ export default function ConsultaPage() {
                   <section className="ficha-seccion">
                     <h3>Préstamos registrados ({prestamos.length})</h3>
                     <p className="ficha-seccion-nota">
-                      Expande un préstamo para ver sus cuotas y registrar un cobro sobre él.
+                      El cupo anterior considera todas las sedes. El historial operativo puede estar limitado a su sucursal. Expande un préstamo para ver sus cuotas y registrar un cobro.
                     </p>
                     {prestamos.length === 0 ? (
                       <p className="consulta-vacio">Sin préstamos registrados.</p>
@@ -423,6 +445,7 @@ export default function ConsultaPage() {
                               <PrestamoFila
                                 key={p.id}
                                 prestamo={p}
+                                cliente={cliente}
                                 expandido={expandido === p.id}
                                 onAlternar={() => setExpandido(expandido === p.id ? null : p.id)}
                                 onCobrar={() => navegar(`/cobranzas/registrar?prestamo=${encodeURIComponent(p.id)}`)}

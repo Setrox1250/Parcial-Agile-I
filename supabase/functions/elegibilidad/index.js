@@ -32,32 +32,40 @@ Deno.serve(async (req) => {
   if (errorMonto) return errorResponse(errorMonto, 400, "VALIDATION_ERROR");
 
   const admin = createAdminClient();
-  const [respuesta, prestamos] = await Promise.all([
+  const [respuesta, fichas, representantes, ficha] = await Promise.all([
     admin.rpc("evaluar_elegibilidad", {
       p_prestatario_id: id,
       p_monto: monto,
     }),
-    // Desglose por préstamo con sede de origen (CA-26, pantalla HU-04 4.5.2).
-    admin
-      .from("prestamos")
-      .select(
-        "id, estado, capital_insoluto, reserva_capital, creado_en, sucursales(nombre)",
-      )
-      .eq("prestatario_id", id)
-      .in("estado", ["ACTIVO", "PENDIENTE_DESEMBOLSO"])
-      .order("creado_en", { ascending: false }),
+    admin.rpc("fichas_cupo", { p_id: id }),
+    admin.rpc("representantes_para_prestamo", { p_empresa: id }),
+    admin.from("prestatarios").select("tipo").eq("id", id).maybeSingle(),
   ]);
-
   const { data, error } = respuesta;
-  if (error || prestamos.error) {
+  if (error || fichas.error || representantes.error || ficha.error) {
     return errorResponse("No se pudo evaluar la elegibilidad", 500, "INTERNAL_ERROR");
   }
   if (!data?.existe) {
     return errorResponse("Prestatario no encontrado", 404, "NOT_FOUND");
   }
+  // Incluye ambas fichas de un titular DNI/RUC 10 sin duplicar préstamos.
+  const prestamos = await admin
+      .from("prestamos")
+      .select(
+        "id, estado, capital_insoluto, reserva_capital, creado_en, sucursales(nombre)",
+      )
+      .in("prestatario_id", fichas.data.map((f) => f.id))
+      .in("estado", ["ACTIVO", "PENDIENTE_DESEMBOLSO"])
+      .order("creado_en", { ascending: false });
+
+  if (prestamos.error) {
+    return errorResponse("No se pudo evaluar la elegibilidad", 500, "INTERNAL_ERROR");
+  }
   return json({
     elegibilidad: {
       ...data,
+      tipo: ficha.data.tipo,
+      representantes: representantes.data ?? [],
       prestamos: (prestamos.data ?? []).map((p) => ({
         id: p.id,
         estado: p.estado,

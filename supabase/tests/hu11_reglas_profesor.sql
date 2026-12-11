@@ -2,7 +2,7 @@
 --   S1  Préstamo solo a 30 días (una cuota).
 --   S2  El representante de una empresa con préstamo vigente no saca crédito personal.
 --   S3  Mora 1 % diario simple: acumulación, pausa mensual por abono, reanudación,
---       abono solo a mora, abono antes del vencimiento.
+--       abono solo a mora (también la detiene), abono antes del vencimiento.
 --   S4  Medios de pago: efectivo, Yape, transferencia y pasarela.
 --   S5  Un monto mayor a saldo + mora se rechaza sin dejar rastro.
 --   S6  Comprobante: correlativo, desglose = monto, inmutable.
@@ -24,15 +24,54 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION pg_temp.crear_persona(p_dni text) RETURNS uuid
+-- Usuario de auth con perfil y caja abierta: la revisión presencial del DNI y
+-- los cobros en efectivo lo exigen en este MVP.
+CREATE FUNCTION pg_temp.crear_usuario(p_email text) RETURNS uuid
 LANGUAGE plpgsql AS $$
 DECLARE v_id uuid;
+BEGIN
+    INSERT INTO auth.users (
+        instance_id, id, aud, role, email, encrypted_password,
+        email_confirmed_at, created_at, updated_at
+    ) VALUES (
+        '00000000-0000-0000-0000-000000000000', gen_random_uuid(),
+        'authenticated', 'authenticated', p_email,
+        crypt('password-de-prueba', gen_salt('bf')), now(), now(), now()
+    ) RETURNING id INTO v_id;
+    RETURN v_id;
+END;
+$$;
+
+CREATE TEMP TABLE actor_hu11(actor uuid NOT NULL);
+DO $$
+DECLARE
+    v_actor uuid := pg_temp.crear_usuario('hu11-test@parcial.local');
+    v_res jsonb;
+BEGIN
+    INSERT INTO public.perfiles(auth_user_id, nombre_visible, rol, sucursal_id)
+    VALUES (v_actor, 'Actor HU11', 'SUPERVISOR_FINANCIERO',
+            (SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
+    v_res := public.abrir_caja_asesor(v_actor, 50000);
+    IF NOT COALESCE((v_res->>'ok')::boolean, false) THEN
+        RAISE EXCEPTION 'No se pudo abrir la caja de prueba: %', v_res;
+    END IF;
+    INSERT INTO actor_hu11 VALUES (v_actor);
+END $$;
+
+CREATE FUNCTION pg_temp.crear_persona(p_dni text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_id uuid; v_rev jsonb;
 BEGIN
     INSERT INTO public.prestatarios (tipo, estado) VALUES ('PERSONA_NATURAL', 'NUEVO')
     RETURNING id INTO v_id;
     INSERT INTO public.personas_naturales (
         prestatario_id, dni, nombres, apellido_paterno, apellido_materno, fecha_nacimiento
     ) VALUES (v_id, p_dni, 'Prueba', 'Hu11', 'Reglas', DATE '1990-01-01');
+    -- La originación exige la revisión presencial del DNI del día (o "no caduca").
+    v_rev := public.registrar_revision_dni(v_id, NULL, TRUE, (SELECT actor FROM actor_hu11));
+    IF NOT COALESCE((v_rev->>'ok')::boolean, false) THEN
+        RAISE EXCEPTION 'No se pudo registrar la revisión de DNI: %', v_rev;
+    END IF;
     RETURN v_id;
 END;
 $$;
@@ -64,8 +103,8 @@ RETURNS uuid
 LANGUAGE plpgsql AS $$
 DECLARE v_id uuid; v_r jsonb;
 BEGIN
-    INSERT INTO public.pagos (prestamo_id, monto, medio, estado, registrado_en, confirmado_en)
-    VALUES (p_prestamo, p_monto, 'EFECTIVO', 'CONFIRMADO',
+    INSERT INTO public.pagos (prestamo_id, monto, medio, estado, registra, registrado_en, confirmado_en)
+    VALUES (p_prestamo, p_monto, 'EFECTIVO', 'CONFIRMADO', (SELECT actor FROM actor_hu11),
             (p_dia::text || ' 12:00:00-05')::timestamptz,
             (p_dia::text || ' 12:00:00-05')::timestamptz)
     RETURNING id INTO v_id;
@@ -185,7 +224,7 @@ BEGIN
         (SELECT capital_insoluto FROM public.prestamos WHERE id = v_pl) < 80,
         'S3B: el abono redujo capital insoluto');
 
-    -- C) un pago que solo cubre mora NO detiene la mora
+    -- C) un pago que solo cubre mora también detiene la mora de ese mes
     v_pl := pg_temp.prestamo_una_cuota('71000013', DATE '2026-01-10');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
     v_pago := pg_temp.pagar_el(v_pl, 3.00, DATE '2026-01-15');
@@ -193,10 +232,12 @@ BEGIN
         (SELECT importe_mora FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 3.00
         AND (SELECT importe_capital + importe_interes FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 0,
         'S3C: 3.00 se aplican íntegros a la mora');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 21.00,
-        'S3C: un pago solo de mora no detiene el cobro (21 días = 21.00)');
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 18.00,
-        'S3C: mora pendiente = 21.00 - 3.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.00,
+        'S3C: la mora se detiene tras el pago (5 días = 5.00)');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 2.00,
+        'S3C: mora pendiente = 5.00 - 3.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 10.00,
+        'S3C: en febrero se reanuda sobre el saldo intacto (100.00 x 1 % x 5 días)');
 
     -- D) abono ANTES del vencimiento no detiene la mora posterior
     v_pl := pg_temp.prestamo_una_cuota('71000014', DATE '2026-01-20');
@@ -225,15 +266,15 @@ BEGIN
     -- vence dentro de 20 días: sin mora, saldo 100
     v_pl := pg_temp.prestamo_una_cuota('71000021', CURRENT_DATE + 20);
 
-    v := public.registrar_pago(v_pl, 10, 'BITCOIN', 'x', NULL, 'hu11-s4-btc');
+    v := public.registrar_pago(v_pl, 10, 'BITCOIN', 'x', (SELECT actor FROM actor_hu11), 'hu11-s4-btc');
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'MEDIO_INVALIDO',
         'S4: medio desconocido rechazado');
 
-    v := public.registrar_pago(v_pl, 10, 'YAPE', NULL, NULL, 'hu11-s4-yape-sin-ref');
+    v := public.registrar_pago(v_pl, 10, 'YAPE', NULL, (SELECT actor FROM actor_hu11), 'hu11-s4-yape-sin-ref');
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'REFERENCIA_REQUERIDA',
         'S4: Yape exige número de operación');
 
-    v := public.registrar_pago(v_pl, 10, 'YAPE', 'OP-998877', NULL, 'hu11-s4-yape');
+    v := public.registrar_pago(v_pl, 10, 'YAPE', 'OP-998877', (SELECT actor FROM actor_hu11), 'hu11-s4-yape');
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'PENDIENTE_VERIFICACION',
         'S4: Yape queda pendiente de verificación');
     v_pago := (v->>'pago_id')::uuid;
@@ -241,36 +282,37 @@ BEGIN
         (SELECT capital_insoluto FROM public.prestamos WHERE id = v_pl) = 80,
         'S4: un Yape sin verificar no reduce el saldo (RN-23)');
 
-    v_vf := public.verificar_pago(v_pago, 'CONFIRMAR', NULL);
+    -- Confirma un usuario distinto del que registró el cobro.
+    v_vf := public.verificar_pago(v_pago, 'CONFIRMAR', pg_temp.crear_usuario('hu11-verifica@parcial.local'));
     PERFORM pg_temp.assert((v_vf->>'ok')::boolean AND v_vf->>'estado' = 'CONFIRMADO',
         'S4: el Yape verificado pasa a CONFIRMADO');
     PERFORM pg_temp.assert(EXISTS (SELECT 1 FROM public.comprobantes WHERE pago_id = v_pago),
         'S4: la verificación emite el comprobante');
 
-    v := public.registrar_pago(v_pl, 10, 'TRANSFERENCIA', 'CCI-123456', NULL, 'hu11-s4-trf');
+    v := public.registrar_pago(v_pl, 10, 'TRANSFERENCIA', 'CCI-123456', (SELECT actor FROM actor_hu11), 'hu11-s4-trf');
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'PENDIENTE_VERIFICACION',
         'S4: transferencia pendiente de verificación');
 
-    v := public.registrar_pago(v_pl, 10, 'EFECTIVO', NULL, NULL, 'hu11-s4-efe');
+    v := public.registrar_pago(v_pl, 10, 'EFECTIVO', NULL, (SELECT actor FROM actor_hu11), 'hu11-s4-efe');
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'CONFIRMADO',
         'S4: efectivo confirmado al registrar');
 
-    v := public.registrar_pago(v_pl, 10, 'PASARELA', 'chr_test_abc123', NULL, 'hu11-s4-pasarela');
+    v := public.registrar_pago(v_pl, 10, 'PASARELA', 'chr_test_abc123', (SELECT actor FROM actor_hu11), 'hu11-s4-pasarela');
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'CONFIRMADO',
         'S4: pago por pasarela confirmado al registrar');
 
-    v := public.registrar_pago(v_pl, 10, 'PASARELA', NULL, NULL, 'hu11-s4-pasarela-sin-ref');
+    v := public.registrar_pago(v_pl, 10, 'PASARELA', NULL, (SELECT actor FROM actor_hu11), 'hu11-s4-pasarela-sin-ref');
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'REFERENCIA_REQUERIDA',
         'S4: la pasarela exige el id del cargo');
 
     -- S5: monto mayor al saldo (100 - 10 - 10 - 10 = 70) se rechaza sin rastro
-    v := public.registrar_pago(v_pl, 75, 'EFECTIVO', NULL, NULL, 'hu11-s5-exceso');
+    v := public.registrar_pago(v_pl, 75, 'EFECTIVO', NULL, (SELECT actor FROM actor_hu11), 'hu11-s5-exceso');
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'MONTO_EXCEDE_SALDO',
         'S5: monto mayor a saldo + mora -> MONTO_EXCEDE_SALDO');
     PERFORM pg_temp.assert(
         NOT EXISTS (SELECT 1 FROM public.pagos WHERE idempotency_key = 'hu11-s5-exceso'),
         'S5: el rechazo no deja un pago confirmado sin imputar');
-    v := public.registrar_pago(v_pl, 70, 'EFECTIVO', NULL, NULL, 'hu11-s5-exacto');
+    v := public.registrar_pago(v_pl, 70, 'EFECTIVO', NULL, (SELECT actor FROM actor_hu11), 'hu11-s5-exacto');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S5: el saldo exacto sí se acepta');
     PERFORM pg_temp.assert((SELECT estado FROM public.prestamos WHERE id = v_pl) = 'PAGADO',
         'S5: tras pagar todo el préstamo queda PAGADO');

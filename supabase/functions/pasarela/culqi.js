@@ -1,34 +1,13 @@
-// Cliente mínimo de Culqi (https://docs.culqi.com). Sin dependencias; `fetchImpl`
-// es inyectable para probar sin red. El token de tarjeta (source_id) lo crea el
-// navegador con la llave PÚBLICA (Culqi Checkout); aquí solo se usa la llave
-// SECRETA (sk_*) para crear el cargo, nunca llega al frontend.
+// Proveedor Culqi (https://docs.culqi.com), de respaldo. El token de tarjeta
+// (source_id) lo crea el navegador con la llave PÚBLICA (Culqi Checkout); aquí
+// solo se usa la llave SECRETA (sk_*). `fetchImpl` es inyectable para pruebas.
 //
-// Verificar contra el sandbox de Culqi antes de pasar a producción: los nombres
-// de campos siguen la documentación pública de la API v2 (cargos y reembolsos).
+// Verificar contra el sandbox de Culqi antes de usarlo: los nombres de campos
+// siguen la documentación pública de la API v2 (cargos y reembolsos).
 
 const API = 'https://api.culqi.com/v2';
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const aCentimos = (monto) => Math.round(Number(monto) * 100);
-
-export function parseCobroPasarela(body) {
-  const b = body && typeof body === 'object' ? body : {};
-  const monto = Number(b.monto);
-  if (!Number.isFinite(monto) || monto <= 0 || Math.round(monto * 100) / 100 !== monto) {
-    return { error: 'Monto inválido: debe ser mayor que cero y con máximo 2 decimales' };
-  }
-  if (typeof b.prestamoId !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.prestamoId)) {
-    return { error: 'prestamoId inválido' };
-  }
-  if (typeof b.tokenId !== 'string' || !/^(tkn|ord|chr)_[A-Za-z0-9_]+$/.test(b.tokenId)) {
-    return { error: 'Token de pago inválido' };
-  }
-  const email = String(b.email ?? '').trim();
-  if (!EMAIL.test(email) || email.length > 120) return { error: 'Correo del pagador inválido' };
-  const clave = String(b.idempotencyKey ?? '').trim();
-  if (clave.length < 8 || clave.length > 80) return { error: 'idempotencyKey requerida (8 a 80 caracteres)' };
-  return { prestamoId: b.prestamoId, monto, tokenId: b.tokenId, email, idempotencyKey: clave, error: null };
-}
 
 async function llamar(fetchImpl, secretKey, ruta, cuerpo) {
   const r = await fetchImpl(`${API}${ruta}`, {
@@ -40,33 +19,44 @@ async function llamar(fetchImpl, secretKey, ruta, cuerpo) {
   return { http: r.status, data };
 }
 
-// Crea el cargo. Éxito = objeto `charge` con resultado `venta_exitosa`.
-export async function crearCargo({ secretKey, monto, email, tokenId, descripcion, metadata, fetchImpl = fetch }) {
-  const { http, data } = await llamar(fetchImpl, secretKey, '/charges', {
-    amount: aCentimos(monto),
-    currency_code: 'PEN',
-    email,
-    source_id: tokenId,
-    description: descripcion,
-    metadata,
-  });
-  const exito = http >= 200 && http < 300 && data?.object === 'charge' && data?.outcome?.type === 'venta_exitosa';
-  return {
-    ok: exito,
-    cargoId: exito ? data.id : null,
-    // Mensaje apto para mostrar al cajero (Culqi trae `user_message`).
-    mensaje: exito ? null : (data?.user_message ?? data?.merchant_message ?? 'El cargo fue rechazado'),
-    codigo: exito ? null : (data?.code ?? data?.decline_code ?? null),
-    http,
-  };
-}
+export const culqi = {
+  id: 'culqi',
+  nombre: 'Culqi',
+  secretoEnv: 'CULQI_SECRET_KEY',
+  publicaEnv: 'CULQI_PUBLIC_KEY',
+  metodos: ['TARJETA'],
+  tokenValido: (token) => /^(tkn|ord|chr)_[A-Za-z0-9_]+$/.test(token),
+  leerDatos: () => ({ datos: {}, error: null }),
 
-// Devuelve el dinero si el cargo se cobró pero no pudo registrarse en el sistema.
-export async function reembolsar({ secretKey, cargoId, monto, fetchImpl = fetch }) {
-  const { http, data } = await llamar(fetchImpl, secretKey, '/refunds', {
-    amount: aCentimos(monto),
-    charge_id: cargoId,
-    reason: 'solicitud_comprador',
-  });
-  return { ok: http >= 200 && http < 300 && data?.object === 'refund', http };
-}
+  // Éxito = objeto `charge` con resultado `venta_exitosa`.
+  async cobrar({ secretKey, monto, email, tokenId, descripcion, prestamoId, clave, fetchImpl = fetch }) {
+    const { http, data } = await llamar(fetchImpl, secretKey, '/charges', {
+      amount: aCentimos(monto),
+      currency_code: 'PEN',
+      email,
+      source_id: tokenId,
+      description: descripcion,
+      metadata: { prestamo_id: prestamoId, clave },
+    });
+    const exito = http >= 200 && http < 300 && data?.object === 'charge' && data?.outcome?.type === 'venta_exitosa';
+    if (exito) return { ok: true, cargoId: data.id, referencia: data.id };
+    return {
+      ok: false,
+      incierto: http >= 500,
+      cargoId: null,
+      // Mensaje apto para mostrar al cajero (Culqi trae `user_message`).
+      mensaje: data?.user_message ?? data?.merchant_message ?? 'El cargo fue rechazado',
+      codigo: data?.code ?? data?.decline_code ?? null,
+    };
+  },
+
+  // Devuelve el dinero si el cargo se cobró pero no pudo registrarse.
+  async reembolsar({ secretKey, cargoId, monto, fetchImpl = fetch }) {
+    const { http, data } = await llamar(fetchImpl, secretKey, '/refunds', {
+      amount: aCentimos(monto),
+      charge_id: cargoId,
+      reason: 'solicitud_comprador',
+    });
+    return { ok: http >= 200 && http < 300 && data?.object === 'refund' };
+  },
+};

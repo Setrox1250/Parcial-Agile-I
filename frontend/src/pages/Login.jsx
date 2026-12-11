@@ -41,7 +41,7 @@ export default function Login() {
           <div className="acceso-logotipo">
             <img src={logo} alt="" />
             <div>
-              Préstamos
+              Préstamos Castillo
               <small>Operaciones multisucursal</small>
             </div>
           </div>

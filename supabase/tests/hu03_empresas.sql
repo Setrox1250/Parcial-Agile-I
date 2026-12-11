@@ -19,6 +19,7 @@ DECLARE
     v_eval JSONB;
     v_reserva JSONB;
     v_fallo BOOLEAN := false;
+    v_actor UUID := gen_random_uuid();
 BEGIN
     -- CA-07: la RPC nunca registra una empresa que no esté ACTIVA/HABIDA.
     BEGIN
@@ -72,6 +73,10 @@ BEGIN
     PERFORM public.acreditar_representacion_empresa(
         v_empresa, '12121212', 'ACTA_QA', 'Partida QA, asiento B00001', NULL
     );
+    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Prueba','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
+    PERFORM public.registrar_revision_dni(v_persona,(now() AT TIME ZONE 'America/Lima')::date,false,v_actor);
     v_eval := public.evaluar_elegibilidad(v_empresa, 100);
     PERFORM pg_temp.assert(
         (v_eval->>'elegible')::boolean,

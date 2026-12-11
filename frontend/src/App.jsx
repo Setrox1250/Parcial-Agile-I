@@ -14,6 +14,8 @@ import ComprobantePage from './pages/documentos/ComprobantePage'
 import ContratoPage from './pages/documentos/ContratoPage'
 import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
+import CajaPage from './pages/caja/CajaPage'
+import ReposicionesPage from './pages/caja/ReposicionesPage'
 import './App.css'
 import './tema.css'
 
@@ -24,10 +26,14 @@ function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route index element={<Inicio />} />
+          {/* Al entrar se muestra la cartera de la sucursal (lineamiento 12/2026). */}
+          <Route index element={<Navigate to="/cartera" replace />} />
+          <Route path="/inicio" element={<Inicio />} />
           <Route path="/identidad" element={<IdentidadPrestatarioPage />} />
           <Route path="/empresa" element={<EmpresaPage />} />
           <Route path="/consulta" element={<ConsultaPage />} />
+          <Route path="/caja" element={<RequireRole roles={['SUPERVISOR_FINANCIERO']}><CajaPage /></RequireRole>} />
+          <Route path="/reposiciones" element={<RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}><ReposicionesPage /></RequireRole>} />
           <Route
             path="/desembolsos"
             element={
