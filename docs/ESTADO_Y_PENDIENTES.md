@@ -27,7 +27,7 @@ Resumen para que el equipo revise la rama. Este repositorio es público: aquí n
 | Funciones | Desplegadas con los cambios de esta rama |
 | Mercado Pago | Con credenciales de **prueba**: no se cobra dinero |
 | Correo | Un envío aceptado por Brevo; confirmar que llegó a la bandeja o spam |
-| Frontend | **No está publicado.** Se usa en local con `scripts/frontend-produccion.sh` |
+| Frontend | Se usa en local con `scripts/frontend-produccion.sh`. Hay un servicio de Cloudflare (`parcial-agile-i`) conectado al repositorio que construye desde `main`: **falta confirmar su dirección y a qué Supabase apunta** |
 
 Hasta aplicar la migración de caja, en producción los cobros en efectivo todavía suman, aunque la pantalla de esta rama diga lo contrario.
 
@@ -76,7 +76,7 @@ Supabase no sirve para enviar boletas (solo correos de inicio de sesión). Se us
 
 1. Decidir con el docente la solución de Yape con QR. Opciones realizables: (a) QR fijo de Yape con confirmación automática desde un Android, sin probar; (b) QR de Mercado Pago con monto; (c) ambas; (d) QR desde la app de Izipay, si alguien tiene negocio real.
 2. Aplicar en producción la migración de caja.
-3. Publicar el frontend (HTTPS).
+3. Confirmar el sitio de Cloudflare (quien administre esa cuenta) y que apunte a FINAL-AGILE; si no, publicar el frontend con HTTPS.
 4. Documento Word con integrantes y enlace.
 5. Capturas o video de respaldo.
 6. Probar consultas reales de DNI y RUC.
@@ -85,6 +85,7 @@ Supabase no sirve para enviar boletas (solo correos de inicio de sesión). Se us
 
 - El workflow `deploy-supabase.yml` despliega las funciones al fusionar. Los dos últimos despliegues fallaron y los secretos de GitHub (`SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`) son anteriores al proyecto FINAL-AGILE: revisarlos.
 - Ese workflow no aplica migraciones.
+- La construcción de Cloudflare falla en esta rama (también falló en la rama del PR #34, y pasó en `main`). La compilación local sí funciona; falta ver su registro.
 
 ### Conocido
 
