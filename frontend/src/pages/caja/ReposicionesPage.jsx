@@ -13,6 +13,9 @@ function clavePendiente(accion, id, datos) {
   return { nombre, clave }
 }
 
+// La reposición completa la caja hasta el monto con el que se abrió, nunca más.
+const faltante = (r) => Math.max(0, Math.round((Number(r.cajas_asesor.monto_inicial) - Number(r.saldo)) * 100) / 100)
+
 export default function ReposicionesPage() {
   const { usuario } = useAuth()
   const [filas, setFilas] = useState([])
@@ -72,11 +75,11 @@ export default function ReposicionesPage() {
       const recibido = r.entregas.reduce((suma, e) => suma + Number(e.monto), 0)
       return <Tarjeta key={r.id} titulo={`Reposición · ${r.estado}`}>
         <p>Sucursal: {r.cajas_asesor?.sucursales?.nombre ?? '—'} · Asesor: {r.asesorNombre}</p>
-        <p>Saldo actual: {soles(r.saldo)} · Diferencia hasta S/ 50 000: {soles(Math.max(0, 50000 - Number(r.saldo)))}</p>
+        <p>Disponible: {soles(r.saldo)} de {soles(r.cajas_asesor.monto_inicial)} · Falta reponer: {soles(faltante(r))}</p>
         {r.monto_enviado != null && <p>Enviado: {soles(r.monto_enviado)} · Recibido: {soles(recibido)} · Faltante: {soles(Number(r.monto_enviado) - recibido)} · Hermes: {r.codigo_hermes}</p>}
         {r.entregas.map((e, i) => <p key={`${e.recibido_en}-${i}`}>Entrega {i + 1}: {soles(e.monto)} · Precinto {e.precinto}</p>)}
         {esAdmin && r.estado === 'SOLICITADA' && <form onSubmit={(e) => { e.preventDefault(); operar('ENVIAR', r.id, { monto: Number(f.monto), codigo: f.codigo }) }}>
-          <label>Monto a enviar <input type="number" required min="0.01" max={Math.max(0, 50000 - Number(r.saldo))} step="0.01" value={f.monto ?? ''} onChange={(e) => cambiar(r.id, 'monto', e.target.value)} /></label>
+          <label>Monto a enviar <input type="number" required min="0.01" max={faltante(r)} step="0.01" value={f.monto ?? ''} onChange={(e) => cambiar(r.id, 'monto', e.target.value)} /></label>
           <label>Código Hermes (8 dígitos) <input required pattern="[0-9]{8}" value={f.codigo ?? ''} onChange={(e) => cambiar(r.id, 'codigo', e.target.value)} /></label>
           <Boton type="submit" disabled={ocupado}>Registrar envío</Boton>
         </form>}

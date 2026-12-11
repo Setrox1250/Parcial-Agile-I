@@ -31,9 +31,9 @@ export default function CajaPage() {
     <header className="pagina-cabecera"><p className="modulo-eyebrow">EFECTIVO</p><h1>Mi caja</h1></header>
     {error && <Alerta tipo="error">{error}</Alerta>}
     {cargando ? <p>Consultando caja…</p> : caja ?
-      <Tarjeta titulo="Caja abierta"><p>Fondo inicial: {soles(caja.monto_inicial)}</p><p>Saldo en efectivo: <strong>{soles(caja.saldo)}</strong></p><p>Abierta: {new Date(caja.abierta_en).toLocaleString('es-PE')}</p><Boton type="button" onClick={cargar}>Actualizar saldo</Boton>
+      <Tarjeta titulo="Caja abierta"><p>Monto fijado: {soles(caja.monto_inicial)}</p><p>Disponible para desembolsar: <strong>{soles(caja.saldo)}</strong></p><p>Los cobros no aumentan el disponible; solo una reposición lo recupera, hasta el monto fijado.</p><p>Abierta: {new Date(caja.abierta_en).toLocaleString('es-PE')}</p><Boton type="button" onClick={cargar}>Actualizar saldo</Boton>
         <h3>Últimos movimientos</h3>
-        {(caja.historial ?? []).length === 0 ? <p>Sin movimientos todavía.</p> : <ul>{caja.historial.map((m) => <li key={m.id}>{new Date(m.fecha).toLocaleString('es-PE')} · {m.tipo.replaceAll('_', ' ')} · {soles(m.importe)}</li>)}</ul>}
+        {(caja.historial ?? []).length === 0 ? <p>Sin movimientos todavía.</p> : <ul>{caja.historial.map((m) => <li key={m.id}>{new Date(m.fecha).toLocaleString('es-PE')} · {m.tipo.replaceAll('_', ' ')} · {soles(m.importe)}{m.tipo.endsWith('COBRO') && ' (no cambia el disponible)'}</li>)}</ul>}
       </Tarjeta> :
       <Tarjeta titulo="Apertura"><form onSubmit={abrir}><label>Monto inicial (S/) <input type="number" min="0" max="50000" step="0.01" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label><Boton type="submit">Abrir caja</Boton></form></Tarjeta>}
   </section>
