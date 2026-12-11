@@ -7,6 +7,7 @@ import { cobrarEnLinea, configuracionPasarela } from '../../services/pasarela.js
 import PagoEnLinea from './PagoEnLinea.jsx'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
+import { correoValido } from '../../utils/correo.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
@@ -169,8 +170,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
       setError(medio === 'YAPE' ? 'El pago por Yape requiere el número de operación.' : 'La transferencia requiere la referencia del abono.')
       return
     }
-    if (enLinea && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Ingrese un correo válido para el pago en línea.')
+    if (enLinea && !correoValido(email)) {
+      setError('Ingrese un correo real del cliente (por ejemplo, nombre@gmail.com). La pasarela no admite dominios .test.')
       return
     }
     setError(null)
@@ -414,7 +415,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
                 : enLinea
                   ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
-                  : 'Yape y transferencia quedan pendientes de verificación del abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
+                  : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
@@ -445,7 +446,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 ? 'Este cobro ya estaba registrado: no se duplicó (idempotencia).'
                 : resultado.pago.estado === 'CONFIRMADO'
                   ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado.`
-                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: aguarda verificación del abono.`}
+                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: otro usuario debe verificar el abono.`}
             </p>
             <p className="cargando">
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.

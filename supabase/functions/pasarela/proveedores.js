@@ -5,10 +5,10 @@
 import { mercadopago } from './mercadopago.js';
 import { culqi } from './culqi.js';
 import { simulada } from './simulada.js';
+import { CORREO_VALIDO as EMAIL } from '../_shared/correo.js';
 
 const TODOS = { mercadopago, culqi, simulada };
 const ORDEN_POR_DEFECTO = 'mercadopago,culqi';
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function proveedoresDisponibles(env) {
   const orden = (env('PASARELA_PROVEEDORES')?.trim() || ORDEN_POR_DEFECTO)

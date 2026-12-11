@@ -92,6 +92,7 @@ export const mercadopago = {
       incierto,
       cargoId: data?.id ? String(data.id) : null,
       mensaje: MENSAJES[data?.status_detail] ??
+        (/payer\.email/.test(data?.message ?? '') ? 'Mercado Pago no aceptó el correo del pagador. Revíselo o use otro.' : null) ??
         (creado ? 'El pago fue rechazado.' : `Mercado Pago no aceptó la solicitud: ${data?.message ?? `HTTP ${http}`}`),
       codigo: data?.status_detail ?? data?.error ?? null,
     };

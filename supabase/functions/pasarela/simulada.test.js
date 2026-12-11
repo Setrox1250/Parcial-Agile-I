@@ -31,3 +31,8 @@ Deno.test("el cargo simulado marca la referencia con SIM- y depende de la clave"
   assertEquals(a.referencia.startsWith(PREFIJO_SIMULADO), true);
   assertEquals(a.referencia === b.referencia, false);
 });
+
+Deno.test("la simulada no pide datos extra y su reembolso siempre procede", async () => {
+  assertEquals(simulada.leerDatos(), { datos: {}, error: null });
+  assertEquals((await simulada.reembolsar()).ok, true);
+});

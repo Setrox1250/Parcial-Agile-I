@@ -47,3 +47,8 @@ Deno.test('reembolso', async () => {
   const mal = await culqi.reembolsar({ secretKey: 'sk', cargoId: 'chr_1', monto: 20, fetchImpl: falso(400, {}) });
   assertEquals(mal.ok, false);
 });
+
+Deno.test('error del servidor de Culqi: resultado incierto', async () => {
+  const r = await culqi.cobrar({ ...cobro, fetchImpl: falso(500, {}) });
+  assertEquals([r.ok, r.incierto, r.mensaje], [false, true, 'El cargo fue rechazado']);
+});

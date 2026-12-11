@@ -81,3 +81,20 @@ Deno.test('reembolso total', async () => {
   const mal = await mercadopago.reembolsar({ secretKey: 'k', cargoId: '123', fetchImpl: falso(400, {}) });
   assertEquals(mal.ok, false);
 });
+
+// Formatos que Mercado Pago rechazó con "payer.email must be a valid email".
+Deno.test('correo del pagador: se rechaza antes de llamar a la pasarela', () => {
+  const disponibles = proveedoresDisponibles(env(LLAVES));
+  const error = (email) => parseCobro({ ...base, email }, disponibles).error;
+  for (const email of ['rosa@castillo.test', 'rosa@gmail.com.', 'rosa@gmail..com', 'rosa@gmail.c', 'rosa@correo,com.pe']) {
+    assertEquals(error(email), 'Correo del pagador inválido', email);
+  }
+  for (const email of ['comprador.prueba@example.com', 'rosa@gmail.com', 'maría@correo.com', 'a@b.pe', 'r.q+1@mi-correo.com.pe']) {
+    assertEquals(error(email), null, email);
+  }
+});
+
+Deno.test('si Mercado Pago rechaza el correo, el aviso es entendible', async () => {
+  const r = await mercadopago.cobrar({ ...cobro, fetchImpl: falso(400, { message: 'payer.email must be a valid email', error: 'bad_request' }) });
+  assertEquals(r.mensaje, 'Mercado Pago no aceptó el correo del pagador. Revíselo o use otro.');
+});

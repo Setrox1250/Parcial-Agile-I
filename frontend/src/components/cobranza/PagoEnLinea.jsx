@@ -48,14 +48,15 @@ function TarjetaMercadoPago({ opcion, monto, email, onToken, onFallo }) {
         email: datos.payer?.email || email,
       }),
       alError: (e) => {
-        if (e?.type === 'critical') manejadores.current.onFallo('No se pudo mostrar el formulario de Mercado Pago.')
+        // Un formulario descartado a medio crear avisa de un error: se ignora.
+        if (!cancelado && e?.type === 'critical') manejadores.current.onFallo('No se pudo mostrar el formulario de Mercado Pago.')
       },
+      cancelado: () => cancelado,
     })
       .then((creado) => {
         formulario = creado
-        if (cancelado) creado?.unmount()
         // Con una llave pública inválida el SDK devuelve null sin avisar.
-        else if (!creado) manejadores.current.onFallo('No se pudo mostrar el formulario de Mercado Pago. Revise la llave pública.')
+        if (!cancelado && !creado) manejadores.current.onFallo('No se pudo mostrar el formulario de Mercado Pago. Revise la llave pública.')
       })
       .catch((e) => {
         if (!cancelado) manejadores.current.onFallo(e.message)
