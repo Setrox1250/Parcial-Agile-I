@@ -9,6 +9,11 @@ on:
       - "supabase/config.toml"
       - ".github/workflows/deploy-supabase.yml"
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: "Verificar acceso a FINAL-AGILE sin desplegar"
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-functions-${{ github.ref }}
@@ -19,6 +24,8 @@ jobs:
     name: Desplegar funciones
     runs-on: ubuntu-latest
     environment: supabase
+    env:
+      SUPABASE_PROJECT_REF: zikdknmigdfiafpuvhts
 
     steps:
       - name: Descargar repositorio
@@ -29,26 +36,20 @@ jobs:
         with:
           version: latest
 
-      - name: Verificar secretos de Supabase
+      - name: Verificar acceso a FINAL-AGILE de Orsted Corp
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
             echo "::error::Falta el secreto SUPABASE_ACCESS_TOKEN"
             exit 1
           fi
 
-          if [ -z "$SUPABASE_PROJECT_REF" ]; then
-            echo "::error::Falta el secreto SUPABASE_PROJECT_REF"
-            exit 1
-          fi
-
-          echo "Los dos secretos están disponibles."
+          supabase functions list --remote="$SUPABASE_PROJECT_REF"
 
       - name: Desplegar todas las Edge Functions
+        if: ${{ inputs.verify_only != true }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
-          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --yes
+          supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --yes

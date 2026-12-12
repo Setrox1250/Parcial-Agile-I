@@ -129,7 +129,6 @@ reiniciar las funciones.
 2. Crear un [Access Token](https://supabase.com/dashboard/account/tokens).
 3. Configurar secrets en GitHub (Settings → Secrets and variables → Actions):
    - `SUPABASE_ACCESS_TOKEN`
-   - `SUPABASE_PROJECT_REF`
 4. Crear el environment `supabase` en el repo (Settings → Environments).
 5. Setear secrets de funciones (ej. Scrall):
 
@@ -147,8 +146,8 @@ facultades deben comprobarse y acreditarse en el flujo existente.
 ### Despliegue automático
 
 Al hacer push a `main` que cambie `supabase/functions/**`, el workflow
-`deploy-supabase.yml` ejecuta `supabase functions deploy` con el project-ref configurado.
-También puede lanzarse manualmente desde la pestaña Actions (`workflow_dispatch`).
+`deploy-supabase.yml` despliega las funciones en FINAL-AGILE (Orsted Corp).
+En la pestaña Actions, activa `verify_only` al lanzar el workflow manualmente para verificar el acceso al proyecto sin desplegar.
 
 ### Despliegue manual
 
