@@ -23,6 +23,7 @@ export default function CuotasPorCobrar() {
         <PanelCobro
           key={cobro.prestamoId}
           prestamoId={cobro.prestamoId}
+          filas={filas}
           onRegistrado={() => recargar()}
           onCerrar={() => setCobro(null)}
         />
