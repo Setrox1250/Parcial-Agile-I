@@ -26,8 +26,8 @@ function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          {/* Al entrar se muestra la cartera de la sucursal (lineamiento 12/2026). */}
-          <Route index element={<Navigate to="/cartera" replace />} />
+          {/* Al entrar se muestra Inicio, con la tabla de cuotas por cobrar. */}
+          <Route index element={<Navigate to="/inicio" replace />} />
           <Route path="/inicio" element={<Inicio />} />
           <Route path="/identidad" element={<IdentidadPrestatarioPage />} />
           <Route path="/empresa" element={<EmpresaPage />} />
