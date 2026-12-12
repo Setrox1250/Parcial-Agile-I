@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listarCartera } from '../../services/cartera.js'
 import { soles } from '../../utils/dinero.js'
 import './cartera.css'
@@ -22,8 +22,10 @@ function fecha(iso) {
 // también los pagados, los judiciales y los clientes de otras sucursales.
 export default function CarteraPage() {
   const navegar = useNavigate()
-  const [texto, setTexto] = useState('')
-  const [consulta, setConsulta] = useState('')
+  // `?q=` (desde el buscador de Inicio) abre la cartera con esa búsqueda aplicada.
+  const [searchParams] = useSearchParams()
+  const [texto, setTexto] = useState(() => (searchParams.get('q') ?? '').trim())
+  const [consulta, setConsulta] = useState(() => (searchParams.get('q') ?? '').trim())
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState(null)
   const [cargando, setCargando] = useState(true)
