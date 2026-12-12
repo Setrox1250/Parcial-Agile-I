@@ -4,6 +4,8 @@
 --   M2  Pago que solo cubre mora: pausa el mes y reanuda sobre la base con mora pendiente.
 --   M3  Capital e interés pagados con mora pendiente: sigue generando mora sobre la mora.
 --   M4  Cuota totalmente pagada (capital, interés y mora): no genera más mora.
+--   M5  Solo cuentan los pagos CONFIRMADO: uno reversado o pendiente no baja la base ni pausa.
+--   M6  Tope: años de atraso no desbordan NUMERIC(12,2); devuelve 9999999999.99.
 --
 -- Ejecutar (stack local arriba), con la migración dentro de la transacción de la prueba:
 --   ( echo 'BEGIN;'; cat supabase/migrations/20261212100000_mora_compuesta.sql; \
@@ -168,6 +170,43 @@ BEGIN
         'M4: meses después sigue en 20.10 (la base nunca es negativa)');
     PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-06-30') = 0,
         'M4: sin mora pendiente');
+END $$;
+
+-- M5: imputaciones de pagos que no están CONFIRMADO (un pago reversado conserva sus
+-- imputaciones; el pendiente se escribe a mano porque aún no se imputa). No cuentan.
+DO $$
+DECLARE v_pl uuid; v_cuota uuid; v_venc date := DATE '2026-01-01';
+        v_cuando timestamptz := TIMESTAMPTZ '2026-01-03 12:00:00-05'; v_id uuid;
+BEGIN
+    v_pl := pg_temp.prestamo(1000, 0, v_venc);
+    SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
+    INSERT INTO public.pagos(prestamo_id, monto, medio, referencia, estado, registrado_en, confirmado_en)
+    VALUES (v_pl, 510, 'TRANSFERENCIA', 'MC-' || gen_random_uuid(), 'REVERSADO', v_cuando, v_cuando)
+    RETURNING id INTO v_id;
+    INSERT INTO public.pagos_imputaciones(pago_id, cuota_id, importe_capital, importe_interes, importe_mora)
+    VALUES (v_id, v_cuota, 500, 0, 10);
+    INSERT INTO public.pagos(prestamo_id, monto, medio, referencia, estado, registrado_en)
+    VALUES (v_pl, 300, 'TRANSFERENCIA', 'MC-' || gen_random_uuid(), 'PENDIENTE_VERIFICACION', v_cuando)
+    RETURNING id INTO v_id;
+    INSERT INTO public.pagos_imputaciones(pago_id, cuota_id, importe_capital, importe_interes, importe_mora)
+    VALUES (v_id, v_cuota, 300, 0, 0);
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-04') = 30.30,
+        'M5: un pago reversado o pendiente no pausa la mora (30.30 al día 3)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 347.85,
+        'M5: tampoco baja la base: 30 días = 347.85, igual que sin pagos');
+END $$;
+
+-- M6: la mora compuesta de una cuota con ~2000 días de atraso supera el máximo de
+-- NUMERIC(12,2); se topa en 9999999999.99 en vez de fallar con desbordamiento.
+DO $$
+DECLARE v_pl uuid; v_cuota uuid; v_venc date := DATE '2020-01-01';
+BEGIN
+    v_pl := pg_temp.prestamo(1000, 0, v_venc);
+    SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, v_venc + 2000) = 9999999999.99,
+        'M6: a 2000 días de atraso la mora se topa en 9999999999.99 sin error');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, v_venc + 400) < 9999999999.99,
+        'M6: antes de llegar al tope la mora es la calculada (400 días < tope)');
 END $$;
 
 ROLLBACK;

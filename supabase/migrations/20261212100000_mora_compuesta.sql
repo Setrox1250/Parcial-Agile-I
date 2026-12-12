@@ -13,6 +13,7 @@
 --   * Pausa (sin cambios): un pago confirmado con atraso, del mismo mes que d y
 --     anterior a d, detiene la mora hasta fin de mes aunque solo cubra mora.
 --     El día del pago sí genera mora; el día 1 del mes siguiente se reanuda.
+--   * Tope: la mora acumulada nunca supera 9999999999.99 (el máximo de NUMERIC(12,2)).
 CREATE OR REPLACE FUNCTION public.mora_generada_cuota(
     p_cuota_id UUID,
     p_fecha DATE DEFAULT NULL
@@ -35,6 +36,10 @@ DECLARE
     v_base NUMERIC;
     v_pausada BOOLEAN;
     v_acumulada NUMERIC := 0;
+    -- Máximo de NUMERIC(12,2): ningún listado, cobro ni comprobante falla por una
+    -- cuota con muchos años de atraso.
+    c_tope CONSTANT NUMERIC := 9999999999.99;
+    n INTEGER;
     i INTEGER;
 BEGIN
     SELECT c.vencimiento, c.total_programado
@@ -58,9 +63,8 @@ BEGIN
     WHERE qi.cuota_id = p_cuota_id
       AND p.estado = 'CONFIRMADO';
 
-    FOR v_dia IN
-        SELECT d::date FROM generate_series(v_vencimiento + 1, v_hoy, interval '1 day') AS d
-    LOOP
+    FOR n IN 1 .. (v_hoy - v_vencimiento) LOOP
+        v_dia := v_vencimiento + n;
         v_base := v_total + v_acumulada;
         v_pausada := false;
         FOR i IN 1 .. COALESCE(array_length(v_fechas, 1), 0) LOOP
@@ -76,6 +80,10 @@ BEGIN
 
         IF v_base > 0.005 AND NOT v_pausada THEN
             v_acumulada := v_acumulada + ROUND(v_base * 0.01, 2);
+            IF v_acumulada >= c_tope THEN
+                v_acumulada := c_tope;
+                EXIT;
+            END IF;
         END IF;
     END LOOP;
 
