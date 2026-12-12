@@ -1,7 +1,7 @@
 -- Lineamientos del profesor (dic-2026): pruebas SQL.
 --   S1  Préstamo solo a 30 días (una cuota).
 --   S2  El representante de una empresa con préstamo vigente no saca crédito personal.
---   S3  Mora 1 % diario simple: acumulación, pausa mensual por abono, reanudación,
+--   S3  Mora 1 % diario compuesta (redondeo diario): acumulación, pausa mensual por abono, reanudación,
 --       abono solo a mora (también la detiene), abono antes del vencimiento.
 --   S4  Medios de pago: efectivo, Yape, transferencia y pasarela.
 --   S5  Un monto mayor a saldo + mora se rechaza sin dejar rastro.
@@ -186,40 +186,40 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- S3: mora 1 % diario
+-- S3: mora 1 % diario compuesta
 -- ---------------------------------------------------------------------------
 DO $$
 DECLARE
     v_pl uuid; v_cuota uuid; v_pago uuid; v jsonb;
 BEGIN
-    -- A) 10 días de atraso sobre 100.00 -> 10.00
+    -- A) 10 días de atraso sobre 100.00 -> 10.45 (compuesta)
     v_pl := pg_temp.prestamo_una_cuota('71000011', DATE '2026-01-10');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
     PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-10') = 0,
         'S3A: el día del vencimiento no hay mora');
     PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-11') = 1.00,
         'S3A: al día siguiente 1 día de mora = 1 % de 100');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-20') = 10.00,
-        'S3A: 10 días de atraso = 10.00 (1 % diario simple)');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-03-10') = 59.00,
-        'S3A: simple, no compuesta: 59 días = 59.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-20') = 10.45,
+        'S3A: 10 días de atraso = 10.45 (1 % diario compuesto)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-03-10') = 79.83,
+        'S3A: compuesta, no simple: 59 días = 79.83');
 
-    -- B) abono parcial el 15-ene: paga mora (5.00) + 45.00; se detiene en enero y reanuda en febrero
+    -- B) abono parcial el 15-ene: paga mora (5.10) + 44.90; se detiene en enero y reanuda en febrero
     v_pl := pg_temp.prestamo_una_cuota('71000012', DATE '2026-01-10');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
     v_pago := pg_temp.pagar_el(v_pl, 50.00, DATE '2026-01-15');
     PERFORM pg_temp.assert(
-        (SELECT importe_mora FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 5.00
-        AND (SELECT importe_capital + importe_interes FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 45.00,
-        'S3B: el abono cubre primero la mora (5.00) y luego capital/interés (45.00)');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.00,
+        (SELECT importe_mora FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 5.10
+        AND (SELECT importe_capital + importe_interes FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 44.90,
+        'S3B: el abono cubre primero la mora (5.10) y luego capital/interés (44.90)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.10,
         'S3B: tras el abono la mora se detiene el resto de enero');
     PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 0,
         'S3B: no queda mora pendiente en enero');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 5.00 + 5 * 0.55,
-        'S3B: en febrero se reanuda sobre el saldo restante (55.00 x 1 % x 5 días)');
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-02-05') = 2.75,
-        'S3B: mora pendiente de febrero = 2.75');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 7.91,
+        'S3B: en febrero se reanuda sobre el saldo restante (55.10 compuesto 5 días = 2.81 más los 5.10 anteriores)');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-02-05') = 2.81,
+        'S3B: mora pendiente de febrero = 2.81');
     PERFORM pg_temp.assert(
         (SELECT capital_insoluto FROM public.prestamos WHERE id = v_pl) < 80,
         'S3B: el abono redujo capital insoluto');
@@ -232,24 +232,24 @@ BEGIN
         (SELECT importe_mora FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 3.00
         AND (SELECT importe_capital + importe_interes FROM public.pagos_imputaciones WHERE pago_id = v_pago) = 0,
         'S3C: 3.00 se aplican íntegros a la mora');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.00,
-        'S3C: la mora se detiene tras el pago (5 días = 5.00)');
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 2.00,
-        'S3C: mora pendiente = 5.00 - 3.00');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 10.00,
-        'S3C: en febrero se reanuda sobre el saldo intacto (100.00 x 1 % x 5 días)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 5.10,
+        'S3C: la mora se detiene tras el pago (5 días = 5.10)');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 2.10,
+        'S3C: mora pendiente = 5.10 - 3.00');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-05') = 10.30,
+        'S3C: en febrero se reanuda sobre el saldo intacto más la mora pendiente (102.10 compuesto 5 días = 5.20 más los 5.10 anteriores)');
 
     -- D) abono ANTES del vencimiento no detiene la mora posterior
     v_pl := pg_temp.prestamo_una_cuota('71000014', DATE '2026-01-20');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
     v_pago := pg_temp.pagar_el(v_pl, 30.00, DATE '2026-01-05');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-25') = 5 * 0.70,
-        'S3D: abono anticipado reduce la base (70.00) pero no pausa la mora del mismo mes');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-25') = 3.57,
+        'S3D: abono anticipado reduce la base (70.00; 5 días compuestos = 3.57) pero no pausa la mora del mismo mes');
 
     -- E) pago total con mora -> préstamo PAGADO y sin mora
     v_pl := pg_temp.prestamo_una_cuota('71000015', DATE '2026-01-10');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
-    v_pago := pg_temp.pagar_el(v_pl, 110.00, DATE '2026-01-20');  -- 100 + 10 de mora
+    v_pago := pg_temp.pagar_el(v_pl, 110.45, DATE '2026-01-20');  -- 100 + 10.45 de mora
     PERFORM pg_temp.assert((SELECT estado FROM public.prestamos WHERE id = v_pl) = 'PAGADO',
         'S3E: pagar cuota + mora deja el préstamo PAGADO');
     PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-06-30') = 0,

@@ -74,15 +74,15 @@ DECLARE v_pl uuid; v_cuota uuid;
 BEGIN
     v_pl := pg_temp.prestamo(1000, 0, DATE '2026-01-01');
     SELECT id INTO v_cuota FROM public.cuotas WHERE prestamo_id = v_pl;
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 300.00,
-        'C3: antes del abono hay 300.00 de mora');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 347.85,
+        'C3: antes del abono hay 347.85 de mora (30 días compuestos)');
     PERFORM pg_temp.pagar_el(v_pl, 10, DATE '2026-01-31' - 11);  -- 20-ene
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 190.00,
-        'C3: un abono de 10 que solo cubre mora la detiene hasta fin de mes');
-    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 180.00,
-        'C3: la mora ya generada sigue debiéndose (190 - 10)');
-    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-01') = 200.00,
-        'C3: el día 1 se reanuda sobre el saldo (1000 x 1 %)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-01-31') = 208.12,
+        'C3: un abono de 10 que solo cubre mora la detiene hasta fin de mes (19 días compuestos = 208.12)');
+    PERFORM pg_temp.assert(public.mora_pendiente_cuota(v_cuota, DATE '2026-01-31') = 198.12,
+        'C3: la mora ya generada sigue debiéndose (208.12 - 10)');
+    PERFORM pg_temp.assert(public.mora_generada_cuota(v_cuota, DATE '2026-02-01') = 220.10,
+        'C3: el día 1 se reanuda sobre el saldo más la mora pendiente (1198.12 x 1 % = 11.98)');
 END $$;
 
 -- C4: abono de 1010 sobre 1022.10.
