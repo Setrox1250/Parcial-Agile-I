@@ -70,6 +70,10 @@ entrypoint = './functions/reposicion/index.js'
 verify_jwt = true
 entrypoint = './functions/cartera/index.js'
 
+[functions.cuotas]
+verify_jwt = true
+entrypoint = './functions/cuotas/index.js'
+
 [functions.documentos]
 verify_jwt = true
 entrypoint = './functions/documentos/index.js'
