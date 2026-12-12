@@ -104,11 +104,19 @@ test('contar por semáforo incluye ceros y no cuenta las sin color', () => {
 })
 
 test('filtrar por semáforo', () => {
-  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'ROJO').map((f) => f.cuotaId), ['a', 'b'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'ROJO').map((f) => f.cuotaId), ['a', 'b', 'f'])
   assert.deepEqual(filtrarPorSemaforo(MIXTA, 'NEGRO').map((f) => f.cuotaId), ['f'])
-  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'AMARILLO').map((f) => f.cuotaId), ['c'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'AMARILLO').map((f) => f.cuotaId), ['c', 'f'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'VERDE').map((f) => f.cuotaId), ['d', 'f'])
   assert.deepEqual(filtrarPorSemaforo(MIXTA, null), MIXTA)
   assert.deepEqual(filtrarPorSemaforo(MIXTA, undefined), MIXTA)
+})
+
+test('filtrar: un color conserva las pagadas y el filtro NEGRO muestra solo pagadas', () => {
+  const filas = [fila('a', 'ROJO'), fila('b', 'NEGRO'), fila('c', 'VERDE'), fila('d', 'NEGRO')]
+  assert.deepEqual(filtrarPorSemaforo(filas, 'ROJO').map((f) => f.cuotaId), ['a', 'b', 'd'])
+  assert.deepEqual(filtrarPorSemaforo(filas, 'NEGRO').map((f) => f.cuotaId), ['b', 'd'])
+  assert.deepEqual(filtrarPorSemaforo(filas, 'AMARILLO').map((f) => f.cuotaId), ['b', 'd'])
 })
 
 test('secuencia: solo el último número emitido es vigente', () => {

@@ -50,7 +50,7 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
         {cargando ? (
           <p className="cargando">Cargando cuotas…</p>
         ) : filas.length === 0 ? (
-          !error && <p className="cargando">No hay cuotas por cobrar este mes ni vencidas en tu sucursal.</p>
+          !error && <p className="cargando">No hay cuotas por cobrar este mes ni vencidas.</p>
         ) : visibles.length === 0 ? (
           <p className="cargando">No hay cuotas con ese estado.</p>
         ) : (

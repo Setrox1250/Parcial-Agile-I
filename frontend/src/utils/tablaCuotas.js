@@ -41,9 +41,12 @@ export function contarPorSemaforo(filas) {
   return cuentas
 }
 
+// Con un color activo (ROJO/AMARILLO/VERDE) también se conservan las ya pagadas
+// (NEGRO): una fila cobrada no debe desaparecer de la vista filtrada.
 export function filtrarPorSemaforo(filas, filtro) {
   if (filtro == null) return filas
-  return filas.filter((fila) => fila.semaforo === filtro)
+  if (filtro === 'NEGRO') return filas.filter((fila) => fila.semaforo === 'NEGRO')
+  return filas.filter((fila) => fila.semaforo === filtro || fila.semaforo === 'NEGRO')
 }
 
 // Control de solicitudes: solo la última emitida es vigente, para que una
