@@ -3,6 +3,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoMes, rangoSemana, diasEntre, clasificarPrestamo,
   esVisibleEnListadoInicial, compararFilas, parseBusqueda, hoyLima,
+  parseSucursal, parseModoPagados,
 } from './logica.js';
 
 // Miércoles 2026-12-09: semana lun 7-dic … dom 13-dic; mes dic 1 … 31.
@@ -67,6 +68,18 @@ Deno.test('listado inicial: vigentes del mes + morosos; sin pagados ni judiciale
   assertEquals(visible('PENDIENTE_DESEMBOLSO', [cuota('2026-12-20')]), false, 'sin desembolsar no es cartera');
 });
 
+Deno.test('listado inicial: "la semana manda" cruza el cambio de mes', () => {
+  const HOY_FIN = '2026-12-31'; // jueves: semana lun 28-dic … dom 3-ene
+  const visible = (cuotas, estado = 'ACTIVO') =>
+    esVisibleEnListadoInicial({
+      estado, judicial: false, cuotas, hoy: HOY_FIN,
+      clasificacion: clasificarPrestamo({ estado, cuotas, hoy: HOY_FIN }),
+    });
+  assertEquals(visible([cuota('2027-01-02')]), true, 'mes siguiente pero en la semana actual');
+  assertEquals(visible([cuota('2027-01-10')]), false, 'mes siguiente y fuera de la semana');
+  assertEquals(visible([cuota('2026-12-30')]), true, 'fin de mes dentro de la semana');
+});
+
 Deno.test('orden: morosos más atrasados, hoy, semana, resto y pagados al final', () => {
   const filas = [
     { id: 'pagado', semaforo: 'NEGRO', diasAtraso: 0, proximoVencimiento: null },
@@ -93,4 +106,19 @@ Deno.test('búsqueda: DNI, RUC, nombre y entradas peligrosas', () => {
 Deno.test('hoyLima respeta America/Lima (UTC-5)', () => {
   assertEquals(hoyLima(new Date('2026-12-09T03:00:00Z')), '2026-12-08');
   assertEquals(hoyLima(new Date('2026-12-09T05:00:00Z')), '2026-12-09');
+});
+
+Deno.test('selector de sucursal: ausente, todas o UUID válido', () => {
+  const id = 'a0000000-0000-4000-8000-000000000001';
+  assertEquals(parseSucursal(null), { tipo: null, sucursalId: null, error: null }, 'ausente');
+  assertEquals(parseSucursal('   '), { tipo: null, sucursalId: null, error: null }, 'blanco');
+  assertEquals(parseSucursal('todas'), { tipo: 'TODAS', sucursalId: null, error: null });
+  assertEquals(parseSucursal('TODAS'), { tipo: 'TODAS', sucursalId: null, error: null }, 'case-insensitive');
+  assertEquals(parseSucursal(id), { tipo: 'SUCURSAL', sucursalId: id, error: null });
+  assertEquals(parseSucursal('no-es-uuid').error !== null, true, 'UUID inválido');
+});
+
+Deno.test('modo pagados: banderas aceptadas', () => {
+  for (const v of ['1', 'true', 'PAGADOS', ' pagados ']) assertEquals(parseModoPagados(v), true, v);
+  for (const v of [null, '', '0', 'false', 'activo']) assertEquals(parseModoPagados(v), false, String(v));
 });

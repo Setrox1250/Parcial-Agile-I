@@ -77,12 +77,20 @@ export function clasificarPrestamo({ estado, cuotas, hoy }) {
 //   - solo préstamos ACTIVOS (los PAGADOS se ocultan; los pendientes de desembolso
 //     tienen su propia pantalla);
 //   - sin expediente judicial/extrajudicial abierto;
-//   - morosos, o con alguna cuota impaga que vence dentro del mes actual.
+//   - morosos, o con alguna cuota impaga que vence dentro del mes actual o de la
+//     semana actual ("la semana manda": una cuota del mes siguiente que cae en
+//     esta semana ya se muestra en verde).
 export function esVisibleEnListadoInicial({ estado, judicial, clasificacion, cuotas, hoy }) {
   if (estado !== 'ACTIVO' || judicial) return false;
   if (clasificacion.moroso) return true;
-  const { inicio, fin } = rangoMes(hoy);
-  return cuotas.some((c) => Number(c.saldo) > UMBRAL && c.vencimiento >= inicio && c.vencimiento <= fin);
+  const mes = rangoMes(hoy);
+  const semana = rangoSemana(hoy);
+  return cuotas.some((c) => {
+    if (Number(c.saldo) <= UMBRAL) return false;
+    const enMes = c.vencimiento >= mes.inicio && c.vencimiento <= mes.fin;
+    const enSemana = c.vencimiento >= semana.inicio && c.vencimiento <= semana.fin;
+    return enMes || enSemana;
+  });
 }
 
 const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
@@ -95,6 +103,24 @@ export function compararFilas(a, b) {
   if (oa !== ob) return oa - ob;
   if (a.semaforo === 'ROJO') return b.diasAtraso - a.diasAtraso;
   return String(a.proximoVencimiento ?? '9999').localeCompare(String(b.proximoVencimiento ?? '9999'));
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Selector de sucursal del listado → { tipo: 'TODAS' | 'SUCURSAL' | null }.
+// Ausente => null (no-admin usa su sede; ADMIN ve todas, como antes).
+export function parseSucursal(valor) {
+  const v = String(valor ?? '').trim();
+  if (v.length === 0) return { tipo: null, sucursalId: null, error: null };
+  if (v.toLowerCase() === 'todas') return { tipo: 'TODAS', sucursalId: null, error: null };
+  if (!UUID_RE.test(v)) return { tipo: null, sucursalId: null, error: 'Sucursal inválida.' };
+  return { tipo: 'SUCURSAL', sucursalId: v, error: null };
+}
+
+// Modo "Pagados" del listado inicial: ?pagados=1|true|pagados.
+export function parseModoPagados(valor) {
+  const v = String(valor ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'pagados';
 }
 
 // Texto de búsqueda → { dni } | { ruc } | { texto } | { error }.

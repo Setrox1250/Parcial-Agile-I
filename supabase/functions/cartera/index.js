@@ -3,10 +3,16 @@
 //   GET /cartera            -> listado inicial de la sucursal de la sesión:
 //                              vigentes del mes actual + morosos. Oculta
 //                              pagados, judiciales y otras sucursales.
+//   GET /cartera?sucursal=<uuid>|todas
+//                           -> elegir la sucursal del listado (ADMIN y
+//                              supervisores). No afecta la búsqueda.
+//   GET /cartera?pagados=1  -> listado de préstamos PAGADOS de la sucursal
+//                              elegida (chip "Pagados").
 //   GET /cartera?q=<texto>  -> búsqueda por DNI, RUC o nombre en TODAS las
 //                              sucursales y todos los estados (pagados y
-//                              judiciales incluidos). Los de otra sucursal se
-//                              marcan `otraSucursal` y no admiten cobro.
+//                              judiciales incluidos). Ignora sucursal/pagados.
+//                              Los de otra sucursal se marcan `otraSucursal` y
+//                              no admiten cobro.
 //
 // Colores: ROJO moroso · AMARILLO vence hoy · VERDE vence esta semana · NEGRO pagado.
 import { handleCors } from "../_shared/cors.js";
@@ -14,7 +20,8 @@ import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import {
-  clasificarPrestamo, compararFilas, esVisibleEnListadoInicial, hoyLima, parseBusqueda,
+  clasificarPrestamo, compararFilas, esVisibleEnListadoInicial, hoyLima,
+  parseBusqueda, parseModoPagados, parseSucursal,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -61,6 +68,19 @@ async function buscarPrestatarios(admin, busqueda) {
   return [...(pn.data ?? []), ...(em.data ?? [])].map((r) => r.prestatario_id);
 }
 
+// Sedes ACTIVAS para el selector de sucursal (ADMIN y supervisores).
+async function listarSucursales(admin) {
+  const { data, error } = await admin.from("sucursales").select("id, codigo, nombre")
+    .eq("estado", "ACTIVA").order("nombre");
+  return error ? [] : (data ?? []);
+}
+
+async function sucursalActiva(admin, sucursalId) {
+  const { data, error } = await admin.from("sucursales").select("id")
+    .eq("id", sucursalId).eq("estado", "ACTIVA").maybeSingle();
+  return !error && Boolean(data);
+}
+
 async function obtenerFondos(admin, perfil) {
   let consulta = admin.from("sucursales").select("id, codigo, nombre").eq("estado", "ACTIVA").order("nombre");
   if (perfil.rol !== "ADMIN") consulta = consulta.eq("id", perfil.sucursal_id);
@@ -90,7 +110,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
 
   const [cuotasRes, expRes] = await Promise.all([
     admin.from("cuotas").select("id, prestamo_id, numero, vencimiento, total_programado").in("prestamo_id", ids).order("numero"),
-    admin.from("expdedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
+    admin.from("expedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
   ]);
   if (cuotasRes.error || expRes.error) throw new Error(`detalle: ${(cuotasRes.error ?? expRes.error).message}`);
   const cuotas = cuotasRes.data ?? [];
@@ -159,19 +179,37 @@ Deno.serve(async (req) => {
     return errorResponse("La sesión no tiene sucursal asignada", 403, "FORBIDDEN_BRANCH");
   }
 
-  const busqueda = parseBusqueda(new URL(req.url).searchParams.get("q"));
+  const params = new URL(req.url).searchParams;
+  const busqueda = parseBusqueda(params.get("q"));
   if (busqueda.error) return errorResponse(busqueda.error, 400, "VALIDATION_ERROR");
+  const seleccion = parseSucursal(params.get("sucursal"));
+  if (seleccion.error) return errorResponse(seleccion.error, 400, "VALIDATION_ERROR");
+  const modoPagados = parseModoPagados(params.get("pagados"));
 
   const admin = createAdminClient();
   const hoy = hoyLima();
   try {
-    let consulta = admin.from("prestamos").select(SELECT_PRESTAMO)
-      .neq("estado", "PENDIENTE_DESEMBOLSO").order("creado_en", { ascending: false }).limit(LIMITE);
+    // La búsqueda es global: ignora sucursal y pagados.
+    const esListado = busqueda.vacio;
+    if (esListado && seleccion.tipo === "SUCURSAL"
+        && !(await sucursalActiva(admin, seleccion.sucursalId))) {
+      return errorResponse("La sucursal no existe o no está activa", 400, "SUCURSAL_INVALIDA");
+    }
 
-    if (busqueda.vacio) {
-      // Listado inicial: solo la sucursal de la sesión y solo préstamos ACTIVOS.
-      consulta = consulta.eq("estado", "ACTIVO");
-      if (perfil.rol !== "ADMIN") consulta = consulta.eq("sucursal_id", perfil.sucursal_id);
+    let consulta = admin.from("prestamos").select(SELECT_PRESTAMO)
+      .neq("estado", "PENDIENTE_DESEMBOLSO")
+      .order(modoPagados && esListado ? "actualizado_en" : "creado_en", { ascending: false })
+      .limit(LIMITE);
+
+    if (esListado) {
+      // Listado: activos del mes/semana + morosos; o los pagados bajo demanda.
+      consulta = consulta.eq("estado", modoPagados ? "PAGADO" : "ACTIVO");
+      if (seleccion.tipo === "SUCURSAL") {
+        consulta = consulta.eq("sucursal_id", seleccion.sucursalId);
+      } else if (seleccion.tipo !== "TODAS" && perfil.rol !== "ADMIN") {
+        // Sin selector: el supervisor queda en su sede; el ADMIN ve todas.
+        consulta = consulta.eq("sucursal_id", perfil.sucursal_id);
+      }
     } else {
       const prestatarios = [...new Set(await buscarPrestatarios(admin, busqueda))];
       if (prestatarios.length === 0) return json({ modo: "BUSQUEDA", hoy, prestamos: [] });
@@ -182,14 +220,18 @@ Deno.serve(async (req) => {
     if (errorConsulta) throw new Error(`prestamos: ${errorConsulta.message}`);
 
     const armadas = await armarFilas(admin, data ?? [], hoy, perfil);
-    const filas = (busqueda.vacio ? armadas.filter((a) => a.visible) : armadas)
+    const filas = (esListado && !modoPagados ? armadas.filter((a) => a.visible) : armadas)
       .map((a) => a.fila).sort(compararFilas);
 
     // Fondos: de ahí sale el dinero que se presta. El administrador ve todas las
     // sucursales activas; el supervisor, la suya.
-    const fondos = await obtenerFondos(admin, perfil);
+    const [fondos, sucursales] = await Promise.all([
+      obtenerFondos(admin, perfil),
+      listarSucursales(admin),
+    ]);
 
-    return json({ modo: busqueda.vacio ? "INICIAL" : "BUSQUEDA", hoy, prestamos: filas, fondos });
+    const modo = esListado ? (modoPagados ? "PAGADOS" : "INICIAL") : "BUSQUEDA";
+    return json({ modo, hoy, prestamos: filas, fondos, sucursales });
   } catch (e) {
     console.error("cartera:", e?.message ?? e);
     return errorResponse(`No se pudo cargar la cartera (${e?.message ?? "error"})`, 500, "INTERNAL_ERROR");

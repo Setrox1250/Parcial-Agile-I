@@ -71,6 +71,11 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const siguienteCuota = cuotasPendientes[0]
   const requiereReferencia = medio === 'TRANSFERENCIA' || medio === 'YAPE'
   const tarjeta = medio === 'PASARELA'
+  // Saldo restante tras el pago registrado (para distinguir pago total vs abono).
+  const saldoRestante = resultado?.pago
+    ? Math.max(0, Math.round((saldoPendiente - Number(resultado.pago.monto)) * 100) / 100)
+    : 0
+  const pagoTotal = saldoRestante <= 0.005
 
   function aplicarCuotas(lista) {
     const sig = lista.find((c) => c.totalAdeudado > 0)
@@ -423,7 +428,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               {resultado.idempotente
                 ? 'Este cobro ya estaba registrado: no se duplicó (idempotencia).'
                 : resultado.pago.estado === 'CONFIRMADO'
-                  ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado.`
+                  ? pagoTotal
+                    ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado. El préstamo quedó PAGADO (visible en Cartera → «Ver pagados»).`
+                    : `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado. Abono parcial: saldo restante ${PEN.format(saldoRestante)}.`
                   : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: aguarda verificación del abono.`}
             </p>
             <p className="cargando">
