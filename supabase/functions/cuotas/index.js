@@ -130,12 +130,10 @@ async function listar(admin, perfil, hoy) {
   return { filas, truncado };
 }
 
-async function verificar(admin, perfil, ids, hoy) {
+async function verificar(admin, ids, hoy) {
   const cuotas = [];
   for (const lote of lotes(ids)) {
-    let consulta = admin.from("cuotas").select("id, total_programado, prestamos!inner(sucursal_id)").in("id", lote);
-    if (perfil.rol !== "ADMIN") consulta = consulta.eq("prestamos.sucursal_id", perfil.sucursal_id);
-    const { data, error } = await consulta;
+    const { data, error } = await admin.from("cuotas").select("id, total_programado").in("id", lote);
     if (error) throw new Error(`verificar: ${error.message}`);
     cuotas.push(...(data ?? []));
   }
@@ -173,7 +171,7 @@ Deno.serve(async (req) => {
   const admin = createAdminClient();
   const hoy = hoyLima();
   try {
-    if (ids) return json({ hoy, cuotas: await verificar(admin, perfil, ids, hoy) });
+    if (ids) return json({ hoy, cuotas: await verificar(admin, ids, hoy) });
     const { filas, truncado } = await listar(admin, perfil, hoy);
     return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });
   } catch (e) {
