@@ -1,0 +1,40 @@
+import { llamarFuncion } from './supabase.js'
+
+// Cuotas por cobrar de la sucursal (tabla de Inicio).
+//   listarCuotas()          → { ok: true, data: { hoy, filas, truncado? } } | { ok: false, error }
+//   verificarCuotas([ids])  → { ok: true, data: { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] } }
+// fila: { cuotaId, prestamoId, numero, prestatario: { tipo, documento, nombre }, sucursal,
+//         vencimiento, saldo, mora, totalAdeudado, diasAtraso,
+//         semaforo: 'ROJO'|'AMARILLO'|'VERDE'|null }
+
+function errorDe(error, mensaje) {
+  const e = error?.payload
+  if (typeof e?.code === 'string') return { ok: false, error: e }
+  return { ok: false, error: { code: 'FALLO_RED', message: mensaje } }
+}
+
+const INESPERADA = {
+  ok: false,
+  error: { code: 'RESPUESTA_INESPERADA', message: 'Respuesta inesperada del servicio de cuotas.' },
+}
+
+export async function listarCuotas() {
+  try {
+    const cuerpo = await llamarFuncion('cuotas', { path: '' })
+    if (Array.isArray(cuerpo?.filas)) return { ok: true, data: cuerpo }
+    return INESPERADA
+  } catch (error) {
+    return errorDe(error, 'No se pudieron cargar las cuotas.')
+  }
+}
+
+export async function verificarCuotas(ids) {
+  if (ids.length === 0) return { ok: true, data: { hoy: null, cuotas: [] } }
+  try {
+    const cuerpo = await llamarFuncion('cuotas', { path: `?verificar=${ids.join(',')}` })
+    if (Array.isArray(cuerpo?.cuotas)) return { ok: true, data: cuerpo }
+    return INESPERADA
+  } catch (error) {
+    return errorDe(error, 'No se pudo verificar el pago de las cuotas.')
+  }
+}

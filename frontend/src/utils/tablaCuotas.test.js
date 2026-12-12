@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ETIQUETAS,
+  etiquetaDe,
+  fusionarCuotas,
+  contarPorSemaforo,
+  filtrarPorSemaforo,
+  crearSecuencia,
+} from './tablaCuotas.js'
+
+const fila = (cuotaId, semaforo, cambios = {}) => ({
+  cuotaId,
+  prestamoId: `p-${cuotaId}`,
+  numero: 1,
+  vencimiento: '2026-12-12',
+  saldo: 100,
+  mora: 5,
+  totalAdeudado: 105,
+  diasAtraso: 3,
+  semaforo,
+  ...cambios,
+})
+
+const NEGRO_EN_CERO = { semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0 }
+
+test('las etiquetas de texto acompañan a cada color', () => {
+  assert.deepEqual(ETIQUETAS, { ROJO: 'Vencida', AMARILLO: 'Vence hoy', VERDE: 'Vence esta semana', NEGRO: 'Pagada' })
+  assert.equal(etiquetaDe('ROJO'), 'Vencida')
+  assert.equal(etiquetaDe('NEGRO'), 'Pagada')
+  assert.equal(etiquetaDe(null), 'Por vencer')
+  assert.equal(etiquetaDe('OTRO'), 'Por vencer')
+})
+
+test('fusionar: una ausente confirmada como pagada se vuelve NEGRO con totales en 0', () => {
+  const r = fusionarCuotas([fila('a', 'ROJO'), fila('b', 'VERDE')], [fila('b', 'VERDE')], new Set(['a']))
+  assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'b'])
+  assert.deepEqual(r[0], { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO })
+  assert.equal(r[1].semaforo, 'VERDE')
+})
+
+test('fusionar: una ausente no confirmada (pasó a judicial) se descarta', () => {
+  const r = fusionarCuotas([fila('a', 'ROJO'), fila('b', 'VERDE')], [fila('b', 'VERDE')], new Set())
+  assert.deepEqual(r.map((f) => f.cuotaId), ['b'])
+})
+
+test('fusionar: una fila NEGRO previa se conserva aunque no venga', () => {
+  const negra = { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO }
+  const r = fusionarCuotas([negra, fila('b', 'VERDE')], [fila('b', 'VERDE')], new Set())
+  assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'b'])
+  assert.deepEqual(r[0], negra)
+})
+
+test('fusionar: una fila recibida reemplaza a la actual con el mismo cuotaId', () => {
+  const nueva = fila('a', 'AMARILLO', { saldo: 40, totalAdeudado: 45 })
+  const r = fusionarCuotas([fila('a', 'ROJO')], [nueva], new Set(['a']))
+  assert.deepEqual(r, [nueva])
+})
+
+test('fusionar: la recibida gana incluso si la actual era NEGRO', () => {
+  const negra = { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO }
+  const nueva = fila('a', 'ROJO')
+  assert.deepEqual(fusionarCuotas([negra], [nueva], new Set()), [nueva])
+})
+
+test('fusionar: la fila pagada queda en la posición en que el usuario la veía', () => {
+  const actuales = [fila('a', 'ROJO'), fila('b', 'ROJO'), fila('c', 'AMARILLO'), fila('d', 'VERDE')]
+  const recibidas = [fila('a', 'ROJO'), fila('c', 'AMARILLO'), fila('d', 'VERDE')]
+  const r = fusionarCuotas(actuales, recibidas, new Set(['b']))
+  assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'b', 'c', 'd'])
+  assert.equal(r[1].semaforo, 'NEGRO')
+})
+
+test('fusionar: varias pagadas vuelven a su posición, ajustada al largo disponible', () => {
+  const actuales = [fila('a', 'ROJO'), fila('b', 'ROJO'), fila('c', 'ROJO'), fila('d', 'VERDE')]
+  const r = fusionarCuotas(actuales, [fila('d', 'VERDE')], new Set(['a', 'c']))
+  assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'd', 'c'])
+  assert.deepEqual(r.map((f) => f.semaforo), ['NEGRO', 'VERDE', 'NEGRO'])
+})
+
+test('fusionar: sin cambios devuelve las recibidas y no muta las entradas', () => {
+  const actuales = [fila('a', 'ROJO')]
+  const recibidas = [fila('a', 'ROJO'), fila('b', 'VERDE')]
+  const copia = structuredClone(actuales)
+  const r = fusionarCuotas(actuales, recibidas, new Set(['a']))
+  assert.deepEqual(r, recibidas)
+  assert.notEqual(r, recibidas)
+  assert.deepEqual(actuales, copia)
+  assert.deepEqual(fusionarCuotas([], [], new Set()), [])
+})
+
+const MIXTA = [
+  fila('a', 'ROJO'),
+  fila('b', 'ROJO'),
+  fila('c', 'AMARILLO'),
+  fila('d', 'VERDE'),
+  fila('e', null),
+  fila('f', 'NEGRO'),
+]
+
+test('contar por semáforo incluye ceros y no cuenta las sin color', () => {
+  assert.deepEqual(contarPorSemaforo(MIXTA), { ROJO: 2, AMARILLO: 1, VERDE: 1, NEGRO: 1 })
+  assert.deepEqual(contarPorSemaforo([]), { ROJO: 0, AMARILLO: 0, VERDE: 0, NEGRO: 0 })
+})
+
+test('filtrar por semáforo', () => {
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'ROJO').map((f) => f.cuotaId), ['a', 'b'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'NEGRO').map((f) => f.cuotaId), ['f'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, 'AMARILLO').map((f) => f.cuotaId), ['c'])
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, null), MIXTA)
+  assert.deepEqual(filtrarPorSemaforo(MIXTA, undefined), MIXTA)
+})
+
+test('secuencia: solo el último número emitido es vigente', () => {
+  const s = crearSecuencia()
+  assert.equal(s.esVigente(0), false)
+  const primero = s.siguiente()
+  assert.equal(primero, 1)
+  assert.equal(s.esVigente(primero), true)
+  const segundo = s.siguiente()
+  assert.equal(segundo, 2)
+  assert.equal(s.esVigente(primero), false)
+  assert.equal(s.esVigente(segundo), true)
+})
+
+test('secuencia: cada secuencia es independiente', () => {
+  const a = crearSecuencia()
+  const b = crearSecuencia()
+  a.siguiente()
+  const n = b.siguiente()
+  a.siguiente()
+  assert.equal(b.esVigente(n), true)
+})

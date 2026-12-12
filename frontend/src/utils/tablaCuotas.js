@@ -1,0 +1,57 @@
+// Utilidades puras de la tabla de cuotas de Inicio.
+
+export const ETIQUETAS = {
+  ROJO: 'Vencida',
+  AMARILLO: 'Vence hoy',
+  VERDE: 'Vence esta semana',
+  NEGRO: 'Pagada',
+}
+
+const SIN_COLOR = 'Por vencer'
+
+export function etiquetaDe(semaforo) {
+  return Object.hasOwn(ETIQUETAS, semaforo) ? ETIQUETAS[semaforo] : SIN_COLOR
+}
+
+function aNegro(fila) {
+  return { ...fila, semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0 }
+}
+
+// Combina la tabla que ve el usuario con lo que devolvió el servidor.
+//  - Las recibidas mandan, en el orden del servidor.
+//  - Una fila actual ausente pasa a NEGRO solo si ya era NEGRO o el servidor
+//    confirmó el pago (pagadasIds); vuelve a la posición que tenía.
+//  - Cualquier otra ausente (p. ej. pasó a judicial) se descarta.
+export function fusionarCuotas(actuales, recibidas, pagadasIds) {
+  const resultado = [...recibidas]
+  const recibidasIds = new Set(recibidas.map((f) => f.cuotaId))
+  actuales.forEach((fila, indice) => {
+    if (recibidasIds.has(fila.cuotaId)) return
+    if (fila.semaforo !== 'NEGRO' && !pagadasIds.has(fila.cuotaId)) return
+    resultado.splice(Math.min(indice, resultado.length), 0, aNegro(fila))
+  })
+  return resultado
+}
+
+export function contarPorSemaforo(filas) {
+  const cuentas = { ROJO: 0, AMARILLO: 0, VERDE: 0, NEGRO: 0 }
+  for (const fila of filas) {
+    if (Object.hasOwn(cuentas, fila.semaforo)) cuentas[fila.semaforo] += 1
+  }
+  return cuentas
+}
+
+export function filtrarPorSemaforo(filas, filtro) {
+  if (filtro == null) return filas
+  return filas.filter((fila) => fila.semaforo === filtro)
+}
+
+// Control de solicitudes: solo la última emitida es vigente, para que una
+// respuesta tardía no pise a una más nueva.
+export function crearSecuencia() {
+  let ultimo = 0
+  return {
+    siguiente: () => ++ultimo,
+    esVigente: (n) => n === ultimo && n > 0,
+  }
+}
