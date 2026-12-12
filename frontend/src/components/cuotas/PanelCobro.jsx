@@ -38,10 +38,12 @@ export default function PanelCobro({ prestamoId, onRegistrado, onCerrar }) {
   const encontrado = prestamos.some((p) => p.id === prestamoId)
   const mensajeError = error ?? (!cargando && !encontrado ? 'No se encontró este préstamo entre los cobrables.' : null)
 
-  // Sin onCerrar el Modal no se cierra con Escape, clic en el fondo ni ×: el flujo
-  // se cierra solo con los botones de RegistrarCobro, para no perder un pago a medias.
+  // Mientras carga (aún no hay formulario) el Modal se cierra libremente con Escape,
+  // fondo o ×, para no dejar al usuario atrapado si la petición tarda. Una vez montado
+  // RegistrarCobro, sin onCerrar el Modal solo se cierra con los botones de
+  // RegistrarCobro, para no perder un pago a medias.
   return (
-    <Modal titulo="Registrar cobro" eyebrow="COBRANZA">
+    <Modal titulo="Registrar cobro" eyebrow="COBRANZA" onCerrar={cargando ? onCerrar : undefined}>
       {cargando ? (
         <p className="cargando">Cargando el préstamo…</p>
       ) : mensajeError ? (
