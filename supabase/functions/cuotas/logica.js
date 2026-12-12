@@ -1,0 +1,50 @@
+// Reglas puras de la lista de cuotas por cobrar (sin I/O, testeable).
+// Fechas de negocio en America/Lima como texto 'YYYY-MM-DD'; la semana es lunes–domingo.
+//
+//   * Entra una cuota con deuda pendiente cuyo vencimiento sea <= al mayor entre
+//     el fin del mes y el fin de la semana.
+//   * Colores: ROJO vencida · AMARILLO vence hoy · VERDE vence después de hoy y
+//     dentro de la semana · sin color el resto.
+
+import { rangoSemana } from '../cartera/logica.js';
+
+const UMBRAL = 0.005;
+
+// Primer y último día del mes de `hoy`.
+export function rangoMes(hoy) {
+  const [anio, mes] = hoy.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, '0');
+  return { inicio: `${anio}-${mm}-01`, fin: `${anio}-${mm}-${String(ultimo).padStart(2, '0')}` };
+}
+
+// Último vencimiento que se lista: el mayor entre el fin del mes y el fin de la semana.
+export function limiteListado(hoy) {
+  const finMes = rangoMes(hoy).fin;
+  const finSemana = rangoSemana(hoy).fin;
+  return finMes > finSemana ? finMes : finSemana;
+}
+
+export function semaforoCuota({ vencimiento, hoy }) {
+  if (vencimiento < hoy) return 'ROJO';
+  if (vencimiento === hoy) return 'AMARILLO';
+  if (vencimiento <= rangoSemana(hoy).fin) return 'VERDE';
+  return null;
+}
+
+// totalAdeudado = saldo + mora de la cuota.
+export function esCuotaListable({ vencimiento, totalAdeudado, hoy }) {
+  return Number(totalAdeudado) > UMBRAL && vencimiento <= limiteListado(hoy);
+}
+
+const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
+
+// Filas { semaforo, diasAtraso, vencimiento }: rojas (más atrasadas primero),
+// amarillas, verdes y el resto; dentro de cada grupo, por vencimiento.
+export function compararCuotas(a, b) {
+  const oa = ORDEN[a.semaforo] ?? 3;
+  const ob = ORDEN[b.semaforo] ?? 3;
+  if (oa !== ob) return oa - ob;
+  if (a.semaforo === 'ROJO' && a.diasAtraso !== b.diasAtraso) return b.diasAtraso - a.diasAtraso;
+  return a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0;
+}
