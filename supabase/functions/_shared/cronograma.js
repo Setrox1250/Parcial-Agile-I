@@ -65,6 +65,6 @@ export function totalAPagar(cuotas) {
   return cuotas.reduce((suma, c) => suma + c.total, 0);
 }
 
-// Mora del lineamiento del profesor: 1 % diario simple (informativo para
+// Mora del lineamiento del profesor: 1 % diario compuesto, redondeado a céntimos cada día (informativo para
 // vistas previas; el cálculo autoritativo vive en SQL: mora_generada_cuota).
 export const TASA_MORA_DIARIA = 0.01;
