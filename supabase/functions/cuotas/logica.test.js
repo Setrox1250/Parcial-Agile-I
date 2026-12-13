@@ -2,6 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
+  etiquetasCuota, esCobrable, semaforoBusqueda,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -56,4 +57,46 @@ Deno.test('orden: dentro de un mismo color, por vencimiento', () => {
   const v1 = { semaforo: 'VERDE', diasAtraso: 0, vencimiento: '2026-12-17' };
   const v2 = { semaforo: 'VERDE', diasAtraso: 0, vencimiento: '2026-12-19' };
   assertEquals([v2, v1].sort(compararCuotas), [v1, v2]);
+});
+
+Deno.test('etiquetas de la cuota en la búsqueda', () => {
+  assertEquals(
+    etiquetasCuota({ estadoPrestamo: 'PAGADO', judicial: false, otraSucursal: false, totalAdeudado: 0 }),
+    ['PAGADA'],
+  );
+  assertEquals(
+    etiquetasCuota({ estadoPrestamo: 'ACTIVO', judicial: true, otraSucursal: true, totalAdeudado: 120.5 }),
+    ['JUDICIAL', 'OTRA_SUCURSAL'],
+  );
+  assertEquals(
+    etiquetasCuota({ estadoPrestamo: 'ACTIVO', judicial: false, otraSucursal: true, totalAdeudado: 10 }),
+    ['OTRA_SUCURSAL'],
+  );
+  assertEquals(
+    etiquetasCuota({ estadoPrestamo: 'ACTIVO', judicial: true, otraSucursal: true, totalAdeudado: 0.005 }),
+    ['PAGADA', 'JUDICIAL', 'OTRA_SUCURSAL'],
+    'orden PAGADA, JUDICIAL, OTRA_SUCURSAL',
+  );
+  assertEquals(
+    etiquetasCuota({ estadoPrestamo: 'ACTIVO', judicial: false, otraSucursal: false, totalAdeudado: 50 }),
+    [],
+  );
+});
+
+Deno.test('esCobrable: activo, no judicial y con deuda', () => {
+  assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: false, totalAdeudado: 50 }), true);
+  assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: true, totalAdeudado: 50 }), false, 'judicial');
+  assertEquals(esCobrable({ estadoPrestamo: 'PAGADO', judicial: false, totalAdeudado: 0 }), false);
+  assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: false, totalAdeudado: 0.005 }), false, 'sin deuda');
+  assertEquals(esCobrable({ estadoPrestamo: 'CANCELADO', judicial: false, totalAdeudado: 50 }), false);
+});
+
+Deno.test('semáforo de la búsqueda: negro si no hay deuda', () => {
+  const s = (vencimiento, totalAdeudado) => semaforoBusqueda({ vencimiento, totalAdeudado, hoy: HOY });
+  assertEquals(s('2026-12-01', 0), 'NEGRO', 'pagada vencida');
+  assertEquals(s('2027-06-01', 0), 'NEGRO', 'pagada futura');
+  assertEquals(s('2026-12-15', 30), 'ROJO');
+  assertEquals(s('2026-12-16', 30), 'AMARILLO');
+  assertEquals(s('2026-12-18', 30), 'VERDE');
+  assertEquals(s('2027-03-01', 30), null, 'futura lejana con deuda');
 });

@@ -48,3 +48,25 @@ export function compararCuotas(a, b) {
   if (a.semaforo === 'ROJO' && a.diasAtraso !== b.diasAtraso) return b.diasAtraso - a.diasAtraso;
   return a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0;
 }
+
+// --- Búsqueda de cuotas por cliente (cualquier sucursal y estado de préstamo) ---
+
+// Etiquetas de la fila, en orden fijo: PAGADA, JUDICIAL, OTRA_SUCURSAL.
+export function etiquetasCuota({ judicial, otraSucursal, totalAdeudado }) {
+  const etiquetas = [];
+  if (Number(totalAdeudado) <= UMBRAL) etiquetas.push('PAGADA');
+  if (judicial) etiquetas.push('JUDICIAL');
+  if (otraSucursal) etiquetas.push('OTRA_SUCURSAL');
+  return etiquetas;
+}
+
+// Solo se cobra una cuota con deuda de un préstamo ACTIVO que no esté en vía judicial.
+export function esCobrable({ estadoPrestamo, judicial, totalAdeudado }) {
+  return estadoPrestamo === 'ACTIVO' && !judicial && Number(totalAdeudado) > UMBRAL;
+}
+
+// NEGRO: sin deuda; si no, el semáforo normal (ROJO/AMARILLO/VERDE/null).
+export function semaforoBusqueda({ vencimiento, totalAdeudado, hoy }) {
+  if (Number(totalAdeudado) <= UMBRAL) return 'NEGRO';
+  return semaforoCuota({ vencimiento, hoy });
+}

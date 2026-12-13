@@ -3,6 +3,9 @@
 //   GET /cuotas                    -> { hoy, filas, truncado? }: cuotas con deuda pendiente
 //                                     (saldo + mora) de préstamos ACTIVOS no judiciales,
 //                                     con vencimiento <= mayor entre fin de mes y fin de semana.
+//   GET /cuotas?q=<texto>          -> { hoy, filas, truncado? }: cuotas de los clientes que coinciden
+//                                     (DNI, RUC o nombre) en cualquier sucursal y estado de préstamo,
+//                                     con estadoPrestamo, etiquetas y cobrable. Máximo 200 filas.
 //   GET /cuotas?verificar=<id>,... -> { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] }
 //                                     para confirmar con el servidor qué cuotas quedaron pagadas.
 //
@@ -11,14 +14,19 @@ import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
-import { hoyLima, diasEntre } from "../cartera/logica.js";
-import { limiteListado, semaforoCuota, esCuotaListable, compararCuotas } from "./logica.js";
+import { buscarPrestatarios } from "../_shared/busqueda.js";
+import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
+import {
+  limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
+  etiquetasCuota, esCobrable, semaforoBusqueda,
+} from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
 const TOPE_FILAS = 2000;
 const TAMANO_PAGINA = 1000;
 const TAMANO_LOTE = 100; // ids por consulta .in() / rpc, para no exceder el largo de la URL
 const MAX_VERIFICAR = 50;
+const TOPE_BUSQUEDA = 200;
 const UMBRAL_PAGADA = 0.005;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -130,6 +138,62 @@ async function listar(admin, perfil, hoy) {
   return { filas, truncado };
 }
 
+// Cuotas de los clientes que coinciden con la búsqueda: cualquier sucursal y estado de
+// préstamo. Las de préstamos judiciales se muestran pero no son cobrables.
+async function buscar(admin, perfil, busqueda, hoy) {
+  const prestatarios = [...new Set(await buscarPrestatarios(admin, busqueda))];
+  if (prestatarios.length === 0) return { filas: [], truncado: false };
+
+  const cuotas = [];
+  for (const lote of lotes(prestatarios)) {
+    for (let desde = 0; ; desde += TAMANO_PAGINA) {
+      const { data, error } = await admin.from("cuotas").select(SELECT_CUOTA)
+        .in("prestamos.prestatario_id", lote)
+        .order("vencimiento").order("id")
+        .range(desde, desde + TAMANO_PAGINA - 1);
+      if (error) throw new Error(`cuotas: ${error.message}`);
+      cuotas.push(...(data ?? []));
+      if ((data ?? []).length < TAMANO_PAGINA) break;
+    }
+  }
+
+  const [detalles, judiciales] = await Promise.all([
+    saldosYMora(admin, cuotas, hoy),
+    prestamosJudiciales(admin, [...new Set(cuotas.map((c) => c.prestamo_id))]),
+  ]);
+
+  const filas = cuotas.map((c) => {
+    const m = montos(c, detalles.get(c.id));
+    const estadoPrestamo = c.prestamos?.estado ?? null;
+    const judicial = judiciales.has(c.prestamo_id);
+    const otraSucursal = perfil.rol !== "ADMIN" && c.prestamos?.sucursal_id !== perfil.sucursal_id;
+    return {
+      cuotaId: c.id,
+      prestamoId: c.prestamo_id,
+      numero: c.numero,
+      prestatario: ficha(c.prestamos?.prestatarios),
+      sucursal: c.prestamos?.sucursales?.nombre ?? null,
+      vencimiento: c.vencimiento,
+      saldo: m.saldo,
+      mora: m.mora,
+      totalAdeudado: m.totalAdeudado,
+      diasAtraso: c.vencimiento < hoy ? diasEntre(c.vencimiento, hoy) : 0,
+      semaforo: semaforoBusqueda({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy }),
+      estadoPrestamo,
+      etiquetas: etiquetasCuota({ estadoPrestamo, judicial, otraSucursal, totalAdeudado: m.totalAdeudado }),
+      cobrable: esCobrable({ estadoPrestamo, judicial, totalAdeudado: m.totalAdeudado }),
+    };
+  });
+
+  // Las que se pueden cobrar o tienen deuda primero (compararCuotas); las pagadas
+  // (NEGRO) al final por vencimiento.
+  const conDeuda = filas.filter((f) => f.semaforo !== "NEGRO").sort(compararCuotas);
+  const pagadas = filas.filter((f) => f.semaforo === "NEGRO")
+    .sort((a, b) => (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0));
+  const todas = [...conDeuda, ...pagadas];
+  return { filas: todas.slice(0, TOPE_BUSQUEDA), truncado: todas.length > TOPE_BUSQUEDA };
+}
+
 async function verificar(admin, ids, hoy) {
   const cuotas = [];
   for (const lote of lotes(ids)) {
@@ -157,7 +221,8 @@ Deno.serve(async (req) => {
     return errorResponse("La sesión no tiene sucursal asignada", 403, "FORBIDDEN_BRANCH");
   }
 
-  const parametro = new URL(req.url).searchParams.get("verificar");
+  const params = new URL(req.url).searchParams;
+  const parametro = params.get("verificar");
   let ids = null;
   if (parametro !== null) {
     ids = [...new Set(parametro.split(",").map((s) => s.trim()))];
@@ -168,10 +233,22 @@ Deno.serve(async (req) => {
     }
   }
 
+  // verificar > q > listado.
+  let busqueda = null;
+  if (!ids && params.get("q") !== null) {
+    busqueda = parseBusqueda(params.get("q"));
+    if (busqueda.error) return errorResponse(busqueda.error, 400, "VALIDATION_ERROR");
+    if (busqueda.vacio) return errorResponse("Escriba qué buscar", 400, "VALIDATION_ERROR");
+  }
+
   const admin = createAdminClient();
   const hoy = hoyLima();
   try {
     if (ids) return json({ hoy, cuotas: await verificar(admin, ids, hoy) });
+    if (busqueda) {
+      const { filas, truncado } = await buscar(admin, perfil, busqueda, hoy);
+      return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });
+    }
     const { filas, truncado } = await listar(admin, perfil, hoy);
     return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });
   } catch (e) {
