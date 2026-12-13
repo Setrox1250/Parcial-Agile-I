@@ -56,13 +56,14 @@ versiones que no están en el remoto) con este orden:
 | Versión | Contenido |
 |---|---|
 | `20261211100000_flow_validapi.sql` | Tablas `ordenes_pasarela` y `validaciones_voucher`, índice de referencia única por medio. No redefine `registrar_pago`. |
-| `20261212100000_mora_compuesta.sql` | Mora compuesta diaria (rama `feat/mora-compuesta`). Compatible y va **entre** 111 y 1211. |
+| `20261212100000_mora_compuesta.sql` | Mora compuesta diaria (1% sobre saldo + mora acumulada, redondeo diario). Ya incluida en esta rama; va **entre** 1211 y la de cobro entre sucursales. |
 | `20261212110000_caja_pago_entre_sucursales.sql` | Cobro en efectivo de un préstamo de otra sucursal: movimiento en la caja del cobrador. |
 | `20261212120000_voucher_confirmacion_automatica.sql` | `confirmar_pago_voucher`: ValidApi confirma el pago aunque el voucher lo haya subido el registrante (no aplica R2 porque no lo confirma el cajero). |
 
-La migración `20261212100000` pertenece a `feat/mora-compuesta`; si esa rama aún no
-está fusionada, `db push` solo aplica 111 → 1211 → 1212 y no hay conflicto. No
-apliques estas migraciones contra producción sin respaldo y confirmación del usuario.
+La mora compuesta **recalcula el pasado**: la mora de los préstamos ya vencidos cambia
+al aplicarla. Antes de aplicarla en producción hay que limpiar o resembrar los datos de
+demostración. No apliques estas migraciones contra producción sin respaldo y
+confirmación del usuario.
 
 ### 4. Secretos y despliegue
 ```bash
