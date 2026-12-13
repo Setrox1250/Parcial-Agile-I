@@ -8,7 +8,7 @@ import { llamarFuncion } from './supabase.js'
 //                         cuotas: [{ numero, vencimiento, capital, interes,
 //                                     total }], totalAPagar } }
 //   originarPrestamo({ prestatarioId, monto, plazoDias = 30, fechaOriginacion,
-//                      sucursalId, idempotencyKey }) →
+//                      sucursalId, metodo, referencia, idempotencyKey }) →
 //     { ok: true, data: { prestamo, cuotas, idempotente } }
 //     { ok: false, error: { code, message } }
 
@@ -54,12 +54,14 @@ export async function originarPrestamo({
   plazoDias = 30,
   fechaOriginacion,
   sucursalId,
+  metodo,
+  referencia,
   idempotencyKey,
 }) {
   try {
     const cuerpo = await llamarFuncion('prestamos', {
       method: 'POST',
-      body: { prestatarioId, representanteId, monto, plazoDias, fechaOriginacion, sucursalId, idempotencyKey },
+      body: { prestatarioId, representanteId, monto, plazoDias, fechaOriginacion, sucursalId, metodo, referencia, idempotencyKey },
     })
     if (cuerpo?.prestamo) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de préstamos.')

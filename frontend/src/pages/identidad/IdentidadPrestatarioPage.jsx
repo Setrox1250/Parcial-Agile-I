@@ -56,7 +56,7 @@ export default function IdentidadPrestatarioPage() {
         <p className="modulo-eyebrow">NUEVA OPERACIÓN</p>
         <h1>Originar crédito para persona</h1>
         <p>
-          Identifica al cliente por DNI y avanza de forma guiada hasta la reserva del crédito.
+          Identifica al cliente por DNI y avanza de forma guiada hasta confirmar el préstamo y su desembolso.
         </p>
       </header>
 

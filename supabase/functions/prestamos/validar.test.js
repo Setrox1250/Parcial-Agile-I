@@ -56,6 +56,7 @@ Deno.test('cuerpo de originación', () => {
   const base = {
     prestatarioId: UUID,
     monto: 1500,
+    metodo: 'EFECTIVO',
     plazoDias: 30,
     idempotencyKey: 'clave-12345678',
   };
@@ -91,7 +92,7 @@ Deno.test('cuerpo de preview', () => {
 
 Deno.test('la fecha histórica se admite en preview y registro solo si el servidor habilita la demo', () => {
   const fechaOriginacion = '2020-12-10';
-  const cuerpo = { prestatarioId: UUID, monto: 100, fechaOriginacion, idempotencyKey: 'demo-12345678' };
+  const cuerpo = { prestatarioId: UUID, monto: 100, metodo: 'EFECTIVO', fechaOriginacion, idempotencyKey: 'demo-12345678' };
   assertEquals(parseCuerpoPreview(cuerpo).datos, undefined);
   assertEquals(parseCuerpoOriginacion(cuerpo, false).datos, undefined);
   assertEquals(parseCuerpoPreview(cuerpo, true).datos.fecha, fechaOriginacion);
@@ -112,4 +113,15 @@ Deno.test('esUuid', () => {
   assertEquals(esUuid(UUID), true);
   assertEquals(esUuid('no-uuid'), false);
   assertEquals(esUuid(42), false);
+});
+
+Deno.test('el alta incluye el medio de desembolso y solo la transferencia lleva referencia', () => {
+  const cuerpo = { prestatarioId: UUID, monto: 100, idempotencyKey: 'clave-de-prueba' };
+  const validar = (metodo, referencia) => parseCuerpoOriginacion({ ...cuerpo, metodo, referencia }, false);
+  assertEquals(validar('EFECTIVO').datos.referencia, null);
+  assertEquals(validar('TRANSFERENCIA', '  TX123 ').datos.referencia, 'TX123');
+  for (const invalido of [validar(), validar('OTRO'), validar('TRANSFERENCIA', ' '),
+    validar('EFECTIVO', 'TX123'), validar('TRANSFERENCIA', {})]) {
+    assertEquals(invalido.datos, undefined);
+  }
 });

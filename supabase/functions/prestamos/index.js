@@ -104,7 +104,9 @@ Deno.serve(async (req) => {
     return errorResponse(e.message, 400, 'VALIDATION_ERROR');
   }
 
-  const { data, error: errorRpc } = await admin.rpc('originar_prestamo', {
+  const { data, error: errorRpc } = await admin.rpc('originar_y_desembolsar', {
+    p_metodo: datos.metodo,
+    p_referencia: datos.referencia,
     p_prestatario_id: datos.prestatarioId,
     p_monto: datos.monto,
     p_plazo_meses: datos.plazo,
@@ -117,9 +119,18 @@ Deno.serve(async (req) => {
   });
 
   if (errorRpc || !data) {
-    return errorResponse('No se pudo originar el préstamo', 500, 'INTERNAL_ERROR');
+    const erroresCaja = {
+      CAJA_NO_ABIERTA: 'Abre tu caja para entregar efectivo o selecciona transferencia.',
+      CAJA_SALDO_INSUFICIENTE: 'El saldo de caja es insuficiente para entregar este monto.',
+    };
+    const aviso = erroresCaja[errorRpc?.message];
+    if (aviso) return errorResponse(aviso, 409, errorRpc.message);
+    return errorResponse('No se pudo registrar el préstamo y el desembolso.', 500, 'INTERNAL_ERROR');
   }
   if (!data.ok) {
+    if (data.motivo === 'CLAVE_EN_USO') {
+      return errorResponse('Esta operación ya se registró con otros datos. Consulta el historial.', 409, data.motivo);
+    }
     const mensaje = data.motivo === 'FONDOS_INSUFICIENTES_SUCURSAL'
       ? `La sucursal no tiene fondos suficientes para este préstamo. Disponible: S/ ${Number(data.fondo_disponible ?? 0).toFixed(2)}`
       : `Originación rechazada: ${data.motivo}`;
@@ -145,8 +156,16 @@ Deno.serve(async (req) => {
     metadatos: { idempotente: data.idempotente === true, idempotency_key: datos.idempotencyKey },
   });
 
+  if (!data.idempotente) {
+    await auditar(admin, {
+      perfil, correlacion, accion: 'CREAR', entidad: 'desembolsos', entidadId: data.desembolso_id,
+      metadatos: { prestamo_id: prestamo.id, metodo: datos.metodo },
+    });
+  }
+
   return json(
     {
+      desembolsoId: data.desembolso_id,
       prestamo: {
         id: prestamo.id,
         prestatarioId: prestamo.prestatario_id,

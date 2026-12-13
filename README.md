@@ -54,8 +54,13 @@ desde el 01/01/2000 hasta hoy en Lima. Se conservan la validación de identidad,
 la acreditación del representante, el cupo y los bloqueos por deuda.
 
 En **Fechas de prueba**, elige **Vence hoy** (hace 30 días), **1 día de mora**
-(hace 31 días) o **Judicial** (hace 400 días). Confirma el préstamo y la entrega
-en **Desembolsos**. El último caso abre un expediente extrajudicial y aparece
+(hace 31 días) o **Judicial** (hace 400 días). En el cronograma, elige el medio de entrega y pulsa
+**Confirmar préstamo y desembolso** una sola vez. El efectivo requiere una caja
+abierta con saldo suficiente. Para transferencias, registra el número de operación.
+El administrador usa transferencia. La aplicación registra la entrega sin enviar
+dinero a través de un banco. **Desembolsos** muestra el historial.
+
+El último caso abre un expediente extrajudicial y aparece
 solo al buscar al cliente en **Resumen**. Usa clientes distintos si la mora
 del primer préstamo bloquea otra solicitud.
 

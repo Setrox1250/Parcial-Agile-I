@@ -9,6 +9,7 @@ import { consultarElegibilidad } from '../../services/elegibilidad.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { fechasDemo, hoyLima } from '../../utils/fechasPrestamo.js'
+import { soles } from '../../utils/dinero.js'
 import './prestamo.css'
 
 const PLAZO_DIAS = 30
@@ -27,6 +28,9 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const esAdmin = usuario?.rol === 'ADMIN'
   const permiteFechaAnterior = usuario?.originacion_modo_demo === true
 
+  const [clave, setClave] = useState(() => crypto.randomUUID())
+  const [metodo, setMetodo] = useState(esAdmin ? 'TRANSFERENCIA' : 'EFECTIVO')
+  const [referencia, setReferencia] = useState('')
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
   const hoy = hoyLima()
@@ -137,6 +141,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   }
 
   async function manejarConfirmacion() {
+    if (cargandoConfirmacion || (metodo === 'TRANSFERENCIA' && !referencia.trim())) return
     setCargandoConfirmacion(true)
     try {
       const respuesta = await originarPrestamo({
@@ -146,7 +151,9 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         plazoDias: PLAZO_DIAS,
         fechaOriginacion: fecha,
         sucursalId: esAdmin ? sucursalId : undefined,
-        idempotencyKey: crypto.randomUUID(),
+        metodo,
+        referencia: metodo === 'TRANSFERENCIA' ? referencia.trim() : undefined,
+        idempotencyKey: clave,
       })
       if (!respuesta.ok) {
         setDialogo({
@@ -159,12 +166,10 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       const prestamo = respuesta.data?.prestamo
       setDialogo({
         tipo: 'informacion',
-        titulo: 'Préstamo originado',
-        mensaje: respuesta.data?.idempotente
-          ? 'Este préstamo ya había sido registrado con la misma clave (idempotente).'
-          : prestamo
-            ? `Se originó un préstamo por ${prestamo.principal} a 30 días (una sola cuota) (estado ${prestamo.estado}). Confirma la entrega en Desembolsos.`
-            : 'El préstamo se originó correctamente.',
+        titulo: respuesta.data.idempotente ? 'Operación ya registrada' : 'Préstamo registrado',
+        mensaje: respuesta.data.idempotente
+          ? 'El préstamo ya tenía un desembolso registrado. No se duplicó la entrega.'
+          : `Se activó el préstamo de ${soles(prestamo.principal)} y se registró la entrega ${metodo === 'EFECTIVO' ? 'en efectivo' : 'por transferencia'}. La cuota vence el ${preview.cuotas[0].vencimiento}.`,
       })
       onOrigenExitoso?.()
     } catch (error) {
@@ -180,6 +185,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
 
   function reiniciar() {
     setDialogo(null)
+    setClave(crypto.randomUUID())
+    setReferencia('')
     setMonto('')
     setFecha(hoyLima())
     setPreview(null)
@@ -262,8 +269,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
               </div>
               <small className="campo-mensaje">
                 {fecha === casos.find((caso) => caso.texto === 'Judicial')?.fecha
-                  ? 'Tras el desembolso, busca al cliente en Resumen para ver la etiqueta Judicial. Se abre un expediente extrajudicial por más de un año de mora.'
-                  : 'Confirma la entrega en Desembolsos para que el préstamo pase a la cartera.'}
+                  ? 'Al confirmar, busca al cliente en Resumen para ver la etiqueta Judicial. Se abre un expediente extrajudicial por más de un año de mora.'
+                  : 'Al confirmar el préstamo se registra la entrega y se actualiza la cartera.'}
               </small>
             </div>
           )}
@@ -320,6 +327,11 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
 
       {paso === 'cronograma' && preview && (
         <VistaCronograma
+          metodo={metodo}
+          onMetodo={setMetodo}
+          referencia={referencia}
+          onReferencia={setReferencia}
+          permiteEfectivo={!esAdmin}
           cuotas={preview.cuotas}
           totalAPagar={preview.totalAPagar}
           onConfirmar={manejarConfirmacion}
@@ -334,7 +346,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
           titulo={dialogo.titulo}
           mensaje={dialogo.mensaje}
           onAceptar={dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}
-          onCancelar={() => setDialogo(null)}
+          onCancelar={dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}
         />
       )}
     </div>

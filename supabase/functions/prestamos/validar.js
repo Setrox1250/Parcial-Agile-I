@@ -1,3 +1,5 @@
+import { parseConfirmacion } from '../desembolso/validar.js';
+
 // HU-05: validación del cuerpo de originación/preview de préstamos (CA-13).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,6 +105,15 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin, permitirFechaAnterior = 
     return { error: 'Falta la clave de idempotencia (idempotencyKey, mínimo 8 caracteres).' };
   }
 
+  if (!cuerpo.metodo) return { error: 'Actualiza la página y selecciona el medio de desembolso.' };
+  if (cuerpo.referencia != null && typeof cuerpo.referencia !== 'string') {
+    return { error: 'La referencia de transferencia debe ser texto.' };
+  }
+  const { metodo, referencia, error: errorEntrega } = parseConfirmacion({
+    metodo: cuerpo.metodo, referencia: cuerpo.referencia,
+  });
+  if (errorEntrega) return { error: errorEntrega };
+
   let sucursalId = null;
   if (esAdmin) {
     if (!esUuid(cuerpo.sucursalId)) {
@@ -113,6 +124,8 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin, permitirFechaAnterior = 
 
   return {
     datos: {
+      metodo,
+      referencia: referencia || null,
       prestatarioId: cuerpo.prestatarioId,
       representanteId: cuerpo.representanteId ?? null,
       monto,

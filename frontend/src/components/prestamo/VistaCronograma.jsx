@@ -1,3 +1,4 @@
+import CampoTexto from '../ui/CampoTexto.jsx'
 import Alerta from '../ui/Alerta.jsx'
 import Boton from '../ui/Boton.jsx'
 import { soles } from '../../utils/dinero.js'
@@ -12,6 +13,11 @@ export default function VistaCronograma({
   onVolver,
   cargandoConfirmacion,
   resultado,
+  metodo,
+  onMetodo,
+  referencia,
+  onReferencia,
+  permiteEfectivo,
 }) {
   if (!cuotas?.length) return null
 
@@ -107,6 +113,25 @@ export default function VistaCronograma({
         <Alerta tipo="error">{resultado.error.message}</Alerta>
       ) : null}
 
+      <div className="campo">
+        <label htmlFor="metodo-entrega">Medio de desembolso</label>
+        <select id="metodo-entrega" value={metodo} disabled={cargandoConfirmacion || !permiteEfectivo}
+          onChange={(evento) => onMetodo(evento.target.value)}>
+          {permiteEfectivo && <option value="EFECTIVO">Efectivo</option>}
+          <option value="TRANSFERENCIA">Transferencia</option>
+        </select>
+        <small className="campo-mensaje">
+          {metodo === 'EFECTIVO'
+            ? `Al confirmar se descuentan ${soles(totalCapital)} de tu caja y se activa el préstamo.`
+            : 'Al confirmar se registra la transferencia y se activa el préstamo. El sistema no envía dinero.'}
+        </small>
+      </div>
+      {metodo === 'TRANSFERENCIA' && (
+        <CampoTexto id="referencia-entrega" etiqueta="N.º de operación de la transferencia"
+          value={referencia} onChange={(evento) => onReferencia(evento.target.value)}
+          disabled={cargandoConfirmacion} required />
+      )}
+
       <div className="cronograma-acciones">
         {onVolver && (
           <Boton
@@ -118,8 +143,8 @@ export default function VistaCronograma({
             Volver a condiciones
           </Boton>
         )}
-        <Boton onClick={onConfirmar} cargando={cargandoConfirmacion} disabled={!!resultado?.ok}>
-          {resultado?.ok ? 'Préstamo confirmado' : 'Confirmar préstamo'}
+        <Boton onClick={onConfirmar} cargando={cargandoConfirmacion} disabled={!!resultado?.ok || (metodo === 'TRANSFERENCIA' && !referencia.trim())}>
+          {resultado?.ok ? 'Préstamo confirmado' : 'Confirmar préstamo y desembolso'}
         </Boton>
       </div>
     </div>

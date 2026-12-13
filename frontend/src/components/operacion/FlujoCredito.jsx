@@ -1,16 +1,14 @@
 const PASOS_PERSONA = [
   { titulo: 'Identidad', descripcion: 'Validar DNI' },
   { titulo: 'Elegibilidad', descripcion: 'Revisar cupo' },
-  { titulo: 'Oferta', descripcion: 'Simular préstamo' },
-  { titulo: 'Reserva', descripcion: 'Confirmar operación' },
+  { titulo: 'Préstamo', descripcion: 'Cronograma y desembolso' },
 ]
 
 const PASOS_EMPRESA = [
   { titulo: 'Empresa', descripcion: 'Validar RUC' },
   { titulo: 'Representación', descripcion: 'Acreditar facultades' },
   { titulo: 'Elegibilidad', descripcion: 'Revisar cupo' },
-  { titulo: 'Oferta', descripcion: 'Simular préstamo' },
-  { titulo: 'Reserva', descripcion: 'Confirmar operación' },
+  { titulo: 'Préstamo', descripcion: 'Cronograma y desembolso' },
 ]
 
 // Componente puramente visual: refleja el punto actual del flujo sin modificar

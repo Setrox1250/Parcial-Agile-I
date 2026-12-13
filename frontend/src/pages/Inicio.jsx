@@ -116,7 +116,7 @@ export default function Inicio() {
           {puedeGestionarCartera && (
             <Link className="inicio-accion" to="/desembolsos">
               <span className="inicio-accion-icono" aria-hidden="true">↗</span>
-              <span><strong>Operar cartera</strong><small>Desembolsos, cobros y mora</small></span>
+              <span><strong>Historial de desembolsos</strong><small>Últimas entregas registradas</small></span>
               <b aria-hidden="true">→</b>
             </Link>
           )}
