@@ -18,3 +18,6 @@
   margin-bottom: .75rem;
 }
 .cuotas-resultados-cabecera h2 { margin: 0; }
+
+/* Fondo por sucursal en Inicio */
+.inicio .cartera-fondos { margin-bottom: 18px; }

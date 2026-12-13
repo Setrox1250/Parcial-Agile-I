@@ -4,6 +4,8 @@ import { llamarFuncion } from './supabase.js'
 //   listarCuotas()          → { ok: true, data: { hoy, filas, truncado? } } | { ok: false, error }
 //   buscarCuotas(texto)     → igual que listarCuotas, con todas las cuotas del cliente (cualquier sucursal/estado);
 //                             la fila añade estadoPrestamo, etiquetas, cobrable y semaforo puede ser 'NEGRO'
+//   listarFondos()          → { ok: true, data: { fondos: [{ sucursalId, codigo, nombre, propia, capitalAsignado,
+//                             desembolsado, reservado, cobrado, disponible }] } } (ADMIN y SUPERVISOR_FINANCIERO)
 //   verificarCuotas([ids])  → { ok: true, data: { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] } }
 // fila: { cuotaId, prestamoId, numero, prestatario: { tipo, documento, nombre }, sucursal,
 //         vencimiento, saldo, mora, totalAdeudado, diasAtraso,
@@ -37,6 +39,16 @@ export async function buscarCuotas(texto) {
     return INESPERADA
   } catch (error) {
     return errorDe(error, 'No se pudo buscar las cuotas.')
+  }
+}
+
+export async function listarFondos() {
+  try {
+    const cuerpo = await llamarFuncion('cuotas', { path: '?fondos=1' })
+    if (Array.isArray(cuerpo?.fondos)) return { ok: true, data: cuerpo }
+    return INESPERADA
+  } catch (error) {
+    return errorDe(error, 'No se pudo cargar el fondo para prestar.')
   }
 }
 

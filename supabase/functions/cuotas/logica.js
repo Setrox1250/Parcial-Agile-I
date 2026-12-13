@@ -82,3 +82,20 @@ export function ordenarBusqueda(filas, tope) {
   const todas = [...conDeuda, ...pagadas];
   return { filas: todas.slice(0, tope), truncado: todas.length > tope };
 }
+
+// Tarjeta del fondo para prestar de una sucursal a partir de `fondo_sucursal`.
+// null si la función no devolvió datos para esa sucursal.
+export function armarFondo(sucursal, fondo, sucursalPropiaId) {
+  if (!fondo) return null;
+  return {
+    sucursalId: sucursal.id,
+    codigo: sucursal.codigo,
+    nombre: sucursal.nombre,
+    propia: sucursal.id === sucursalPropiaId,
+    capitalAsignado: Number(fondo.capital_asignado),
+    desembolsado: Number(fondo.desembolsado),
+    reservado: Number(fondo.reservado),
+    cobrado: Number(fondo.cobrado),
+    disponible: Number(fondo.disponible),
+  };
+}

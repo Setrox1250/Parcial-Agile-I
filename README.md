@@ -111,7 +111,8 @@ un cobro con tarjeta de demostración. No mueve dinero, la referencia empieza co
 ## Fondo por sucursal
 
 Cada sucursal presta de `sucursales.capital_asignado` (S/ 50 000 por defecto); los
-cobros confirmados lo reponen. La cartera muestra el disponible.
+cobros confirmados lo reponen. Inicio muestra el disponible de cada sucursal
+(ADMIN y SUPERVISOR_FINANCIERO).
 
 Pruebas con las credenciales de prueba de Mercado Pago (Perú):
 

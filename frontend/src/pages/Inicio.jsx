@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { Link, useSearchParams } from 'react-router-dom'
 import CuotasPorCobrar from '../components/cuotas/CuotasPorCobrar.jsx'
+import FondosSucursal from '../components/cuotas/FondosSucursal.jsx'
 
 const MIN_BUSQUEDA = 3
 
@@ -62,6 +63,8 @@ export default function Inicio() {
 
       {puedeGestionarCartera && (
         <>
+          <FondosSucursal />
+
           <form className="inicio-busqueda" onSubmit={buscar} role="search">
             <label htmlFor="inicio-q">Buscar cliente por DNI, RUC o nombre</label>
             <input

@@ -10,6 +10,9 @@
 //                                     No incluye préstamos PENDIENTE_DESEMBOLSO ni ANULADO_SIN_DESEMBOLSO.
 //   GET /cuotas?verificar=<id>,... -> { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] }
 //                                     para confirmar con el servidor qué cuotas quedaron pagadas.
+//   GET /cuotas?fondos=1           -> { fondos: [...] }: fondo para prestar por sucursal (ADMIN: todas las
+//                                     activas; resto: la propia), con la misma forma que GET /cartera.
+//                                     Prioridad: verificar > q > fondos > listado.
 //
 // Colores (semaforoCuota): ROJO vencida · AMARILLO vence hoy · VERDE dentro de la semana.
 import { handleCors } from "../_shared/cors.js";
@@ -20,7 +23,7 @@ import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
   limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -199,6 +202,19 @@ async function buscar(admin, perfil, busqueda, hoy) {
   return { filas: ordenadas.filas, truncado: ordenadas.truncado || clientesTruncado };
 }
 
+// Fondo para prestar por sucursal (`fondo_sucursal`). ADMIN ve todas las activas; el resto, la propia.
+async function obtenerFondos(admin, perfil) {
+  let consulta = admin.from("sucursales").select("id, codigo, nombre").eq("estado", "ACTIVA").order("nombre");
+  if (perfil.rol !== "ADMIN") consulta = consulta.eq("id", perfil.sucursal_id);
+  const { data: sucursales, error } = await consulta;
+  if (error) throw new Error(`sucursales: ${error.message}`);
+  const filas = await Promise.all((sucursales ?? []).map(async (s) => {
+    const { data } = await admin.rpc("fondo_sucursal", { p_sucursal_id: s.id });
+    return armarFondo(s, data, perfil.sucursal_id);
+  }));
+  return filas.filter(Boolean);
+}
+
 async function verificar(admin, ids, hoy) {
   const cuotas = [];
   for (const lote of lotes(ids)) {
@@ -238,7 +254,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  // verificar > q > listado.
+  // verificar > q > fondos > listado.
   let busqueda = null;
   if (!ids && params.get("q") !== null) {
     busqueda = parseBusqueda(params.get("q"));
@@ -254,6 +270,7 @@ Deno.serve(async (req) => {
   const hoy = hoyLima();
   try {
     if (ids) return json({ hoy, cuotas: await verificar(admin, ids, hoy) });
+    if (!busqueda && params.get("fondos") !== null) return json({ fondos: await obtenerFondos(admin, perfil) });
     if (busqueda) {
       const { filas, truncado } = await buscar(admin, perfil, busqueda, hoy);
       return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });

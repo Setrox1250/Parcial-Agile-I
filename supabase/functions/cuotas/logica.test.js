@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -132,4 +132,15 @@ Deno.test('tope de la búsqueda: corta primero las pagadas y marca truncado', ()
   assertEquals(r.filas.filter((x) => x.semaforo === 'ROJO').length, 150);
   assertEquals(ordenarBusqueda([...negras.slice(0, 50), ...rojas], 200).truncado, false, 'justo 200 no trunca');
   assertEquals(ordenarBusqueda([...negras.slice(0, 50), ...rojas], 200).filas.length, 200);
+});
+
+Deno.test('armarFondo: convierte a número y marca la sucursal propia', () => {
+  const suc = { id: 's1', codigo: 'LIM', nombre: 'Lima' };
+  const fondo = { capital_asignado: '50000', desembolsado: '12000.5', reservado: 0, cobrado: '300', disponible: '38299.5' };
+  assertEquals(armarFondo(suc, fondo, 's1'), {
+    sucursalId: 's1', codigo: 'LIM', nombre: 'Lima', propia: true,
+    capitalAsignado: 50000, desembolsado: 12000.5, reservado: 0, cobrado: 300, disponible: 38299.5,
+  });
+  assertEquals(armarFondo(suc, fondo, 's2').propia, false);
+  assertEquals(armarFondo(suc, null, 's1'), null);
 });
