@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import logo from '../assets/logo-prestamos.png'
+
+// Siempre se entra por el resumen (Inicio, donde está la lista de cuotas),
+// sin volver al último módulo visitado.
+const DESTINO_TRAS_LOGIN = '/inicio'
 
 export default function Login() {
   const { usuario, cargando, entrar } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -15,7 +18,7 @@ export default function Login() {
   const [enviando, setEnviando] = useState(false)
 
   if (!cargando && usuario) {
-    return <Navigate to={location.state?.desde?.pathname ?? '/'} replace />
+    return <Navigate to={DESTINO_TRAS_LOGIN} replace />
   }
 
   const enviar = async (e) => {
@@ -24,7 +27,7 @@ export default function Login() {
     setEnviando(true)
     try {
       await entrar(email.trim(), password)
-      navigate(location.state?.desde?.pathname ?? '/', { replace: true })
+      navigate(DESTINO_TRAS_LOGIN, { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {
