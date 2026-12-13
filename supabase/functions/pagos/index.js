@@ -4,23 +4,31 @@
 //   GET   /pagos             -> préstamos ACTIVOS de la sucursal de la sesión
 //                               (para originar el cobro) + pagos recientes y
 //                               transferencias pendientes de verificación.
-//   POST  /pagos             -> registra el cobro (CA-18); el efectivo queda
+//   POST  /pagos             -> registra el cobro (CA-18) de un préstamo de
+//                               cualquier sucursal; el efectivo queda
 //                               CONFIRMADO y la transferencia
 //                               PENDIENTE_VERIFICACION (RN-23, §4.3.5).
 //   GET   /pagos/<uuid>      -> detalle de un pago con su préstamo.
-//   PATCH /pagos/<uuid>      -> { accion: CONFIRMAR | RECHAZAR } verificación
-//                               manual del abono (§4.3.5).
+//   PATCH /pagos/<uuid>      -> { accion: CONFIRMAR | RECHAZAR | REVERSAR }
+//                               verificación manual del abono (§4.3.5); REVERSAR
+//                               solo ADMIN.
 //
 // GET devuelve cuotas y saldos calculados con imputaciones CONFIRMADAS. Las
 // transferencias PENDIENTE_VERIFICACION no reducen el saldo hasta confirmarse.
 //
-// RN-30: la sucursal se deriva de la sesión; un préstamo ajeno se rechaza.
+// RN-30 (ajustada por el profesor, dic-2026): la sucursal se deriva de la sesión
+// para LISTAR (GET /pagos solo trae los préstamos de la propia sucursal), pero un
+// préstamo de otra sucursal SÍ se puede cobrar desde cualquiera. El acceso a un
+// pago ya registrado lo decide ./permisos.js: ver el pago o su comprobante, ADMIN,
+// quien lo registró o la sucursal del préstamo; verificar una transferencia, ADMIN
+// o la sucursal del préstamo o del registrante, nunca quien la registró.
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
-import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
 import { esUuid, extraerIdPago, parseRegistro, parseVerificacion } from "./validar.js";
+import { puedeVerificarPago, puedeVerPago } from "./permisos.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
 
@@ -203,7 +211,9 @@ async function listar(admin, perfil) {
 }
 
 // Carga el pago con su identidad; devuelve { data } o { response } con el fallo.
-async function leerDetalle(admin, perfil, pagoId) {
+// `yaAutorizado` omite la regla de acceso cuando el llamador ya la verificó
+// (p. ej. quien acaba de verificar un pago desde la sucursal del registrante).
+async function leerDetalle(admin, perfil, pagoId, { yaAutorizado = false } = {}) {
   const { data: pago, error } = await admin
     .from("pagos")
     .select(SELECT_PAGO)
@@ -212,8 +222,12 @@ async function leerDetalle(admin, perfil, pagoId) {
   if (error) return { response: errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR") };
   if (!pago) return { response: errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE") };
 
-  const errorSucursal = assertSucursalPropia(perfil, pago.prestamos?.sucursal_id);
-  if (errorSucursal) return { response: errorSucursal };
+  if (!yaAutorizado && !puedeVerPago(perfil, {
+    sucursalPrestamo: pago.prestamos?.sucursal_id ?? null,
+    registra: pago.registra ?? null,
+  })) {
+    return { response: errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH") };
+  }
 
   try {
     const fichas = await cargarFichas(admin, [pago.prestamos?.prestatario_id].filter(Boolean));
@@ -236,8 +250,8 @@ async function leerDetalle(admin, perfil, pagoId) {
   }
 }
 
-async function detalle(admin, perfil, pagoId) {
-  const leido = await leerDetalle(admin, perfil, pagoId);
+async function detalle(admin, perfil, pagoId, opciones) {
+  const leido = await leerDetalle(admin, perfil, pagoId, opciones);
   return leido.response ?? json(leido.data);
 }
 
@@ -253,9 +267,8 @@ async function registrar(admin, perfil, body, correlacion) {
   if (errorLectura) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
   if (!prestamo) return errorResponse("Préstamo no encontrado", 404, "PRESTAMO_INEXISTENTE");
 
-  const errorSucursal = assertSucursalPropia(perfil, prestamo.sucursal_id);
-  if (errorSucursal) return errorSucursal;
-
+  // Un préstamo de otra sucursal se puede cobrar: el efectivo entra en la caja
+  // abierta de quien cobra (migración 20261212110000).
   const { data, error: rpcError } = await admin.rpc("registrar_pago", {
     p_prestamo_id: prestamoId,
     p_monto: monto,
@@ -318,14 +331,42 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
 
   const { data: pago, error: errorLectura } = await admin
     .from("pagos")
-    .select("id, estado, prestamos!inner(sucursal_id)")
+    .select("id, estado, registra, prestamos!inner(sucursal_id)")
     .eq("id", pagoId)
     .maybeSingle();
   if (errorLectura) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
   if (!pago) return errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE");
 
-  const errorSucursal = assertSucursalPropia(perfil, pago.prestamos?.sucursal_id);
-  if (errorSucursal) return errorSucursal;
+  // Sucursal de quien registró el pago (si lo hubo), para que su sede también
+  // pueda verificarlo.
+  let sucursalRegistrante = null;
+  if (pago.registra) {
+    const { data: registrante, error: errorRegistrante } = await admin
+      .from("perfiles")
+      .select("sucursal_id")
+      .eq("auth_user_id", pago.registra)
+      .maybeSingle();
+    if (errorRegistrante) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
+    sucursalRegistrante = registrante?.sucursal_id ?? null;
+  }
+  const acceso = {
+    sucursalPrestamo: pago.prestamos?.sucursal_id ?? null,
+    sucursalRegistrante,
+    registra: pago.registra ?? null,
+  };
+  // Rechazar y reversar no mueven saldo a favor de nadie: la regla "quien
+  // registró no confirma" solo aplica a CONFIRMAR (la base la repite).
+  if (!puedeVerificarPago(perfil, { ...acceso, registra: accion === "CONFIRMAR" ? acceso.registra : null })) {
+    if (accion === "CONFIRMAR" && acceso.registra === perfil.auth_user_id
+      && puedeVerificarPago(perfil, { ...acceso, registra: null })) {
+      return errorResponse(
+        "Otro usuario debe confirmar este abono: usted lo registró.",
+        403,
+        "VERIFICADOR_ES_REGISTRADOR",
+      );
+    }
+    return errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH");
+  }
 
   if (accion === "REVERSAR") {
     if (perfil.rol !== "ADMIN") {
@@ -340,7 +381,7 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
       perfil, correlacion, accion: "REVERSAR", entidad: "pagos", entidadId: pagoId,
       metadatos: { motivo, reversion_id: data.reversion_id ?? null },
     });
-    return detalle(admin, perfil, pagoId);
+    return detalle(admin, perfil, pagoId, { yaAutorizado: true });
   }
 
   const { data, error: rpcError } = await admin.rpc("verificar_pago", {
@@ -381,7 +422,7 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
     metadatos: { operacion: accion },
   });
 
-  return detalle(admin, perfil, pagoId);
+  return detalle(admin, perfil, pagoId, { yaAutorizado: true });
 }
 
 function metodoNoPermitido() {
