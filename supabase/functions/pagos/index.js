@@ -329,6 +329,13 @@ async function registrar(admin, perfil, body, correlacion) {
         { maximo: data.maximo ?? null },
       );
     }
+    if (data.motivo === "REFERENCIA_DUPLICADA") {
+      return errorResponse(
+        "Ese número de operación ya está registrado en otro pago",
+        409,
+        "REFERENCIA_DUPLICADA",
+      );
+    }
     return errorResponse(
       data.motivo === "MONTO_INVALIDO" ? "Monto inválido: debe ser mayor que cero" :
         data.motivo === "MONTO_EXCEDE_SALDO" ? "El monto supera el saldo pendiente del préstamo" : "Cobro inválido",
