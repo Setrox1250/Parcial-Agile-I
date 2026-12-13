@@ -19,6 +19,8 @@ export default function Inicio() {
     setBusqueda(qUrl)
   }
   const [ayuda, setAyuda] = useState(false)
+  // Sube al buscar otra vez el mismo texto: la URL no cambia, pero los resultados se piden de nuevo.
+  const [recarga, setRecarga] = useState(0)
 
   function buscar(e) {
     e.preventDefault()
@@ -28,6 +30,10 @@ export default function Inicio() {
       return
     }
     setAyuda(false)
+    if (q === qUrl.trim()) {
+      setRecarga((n) => n + 1)
+      return
+    }
     const siguiente = new URLSearchParams(params)
     siguiente.set('q', q)
     setParams(siguiente)
@@ -79,7 +85,7 @@ export default function Inicio() {
             {ayuda && <p className="inicio-busqueda-ayuda" role="alert">Escriba al menos 3 caracteres.</p>}
           </form>
 
-          <CuotasPorCobrar />
+          <CuotasPorCobrar recarga={recarga} />
         </>
       )}
 

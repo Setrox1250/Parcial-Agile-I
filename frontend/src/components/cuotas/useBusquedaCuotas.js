@@ -4,11 +4,12 @@ import { crearSecuencia } from '../../utils/tablaCuotas.js'
 
 const VACIO = { texto: null, filas: [], truncado: false, error: null }
 
-// Resultados de buscar cuotas por cliente. Pide al montar y cuando cambia el
-// texto; descarta respuestas viejas. Sin sondeo: recargar() vuelve a pedir.
+// Resultados de buscar cuotas por cliente. Pide al montar, cuando cambia el texto
+// o `recarga` (contador que sube al buscar de nuevo el mismo texto) y al volver
+// a la pestaña; descarta respuestas viejas. Sin sondeo: recargar() vuelve a pedir.
 // El resultado guarda el texto al que pertenece: con otro texto se está
 // cargando y no se muestran filas del anterior.
-export function useBusquedaCuotas(texto) {
+export function useBusquedaCuotas(texto, recarga = 0) {
   const [resultado, setResultado] = useState(VACIO)
 
   const secuenciaRef = useRef(null)
@@ -29,12 +30,17 @@ export function useBusquedaCuotas(texto) {
   useEffect(() => {
     montadoRef.current = true
     recargar()
+    const alVolver = () => {
+      if (!document.hidden) recargar()
+    }
+    document.addEventListener('visibilitychange', alVolver)
     return () => {
       montadoRef.current = false
+      document.removeEventListener('visibilitychange', alVolver)
       // Invalida la solicitud en curso.
       secuenciaRef.current.siguiente()
     }
-  }, [recargar])
+  }, [recargar, recarga])
 
   const vigente = resultado.texto === texto
   return {

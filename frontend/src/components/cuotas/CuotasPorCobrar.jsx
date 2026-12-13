@@ -10,8 +10,9 @@ const MIN_BUSQUEDA = 3
 // Tabla de cuotas por cobrar de Inicio con cobro en el sitio. Al registrarse un
 // pago solo se refresca la tabla; el panel se cierra únicamente con onCerrar,
 // para que el usuario vea el resultado y pueda abrir el comprobante.
-// Con ?q=<texto> (≥3 caracteres) muestra los resultados de buscar cuotas por cliente.
-export default function CuotasPorCobrar() {
+// Con ?q=<texto> (≥3 caracteres) muestra los resultados de buscar cuotas por cliente;
+// `recarga` sube cuando se busca otra vez el mismo texto, para volver a pedirlos.
+export default function CuotasPorCobrar({ recarga = 0 }) {
   const [params, setParams] = useSearchParams()
   const q = (params.get('q') ?? '').trim()
 
@@ -21,7 +22,7 @@ export default function CuotasPorCobrar() {
       siguiente.delete('q')
       setParams(siguiente)
     }
-    return <ResultadosCuotas key={q} q={q} onVolver={volver} />
+    return <ResultadosCuotas key={q} q={q} recarga={recarga} onVolver={volver} />
   }
   return <CuotasEnVivo />
 }
@@ -52,8 +53,8 @@ function CuotasEnVivo() {
   )
 }
 
-function ResultadosCuotas({ q, onVolver }) {
-  const { filas, truncado, cargando, error, recargar } = useBusquedaCuotas(q)
+function ResultadosCuotas({ q, recarga, onVolver }) {
+  const { filas, truncado, cargando, error, recargar } = useBusquedaCuotas(q, recarga)
   const [cobro, setCobro] = useState(null)
 
   return (
