@@ -95,3 +95,13 @@ port = 54329
 
 [analytics]
 enabled = false
+
+# Notificación y retorno de Flow: Flow no envía JWT; la función solo confía en
+# payment/getStatus consultado con la llave secreta.
+[functions.flow-confirmacion]
+verify_jwt = false
+entrypoint = './functions/flow-confirmacion/index.js'
+
+[functions.validar-voucher]
+verify_jwt = true
+entrypoint = './functions/validar-voucher/index.js'
