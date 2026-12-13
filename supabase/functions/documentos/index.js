@@ -8,12 +8,17 @@
 //   GET /documentos/contrato/<prestamoId> -> datos del contrato de préstamo a
 //                                            30 días, para imprimir y firmar.
 //
-// La sucursal se valida contra la sesión (RN-30). El comprobante existe solo
+// RN-30 (ajustada por el profesor, dic-2026): un préstamo de otra sucursal se
+// puede cobrar, así que el comprobante lo ve ADMIN, quien registró el pago o
+// gente de la sucursal del préstamo o de la del registrante (../_shared/
+// permisos_pago.js, la misma regla del detalle del pago). El contrato sigue
+// limitado a la sucursal del préstamo. El comprobante existe solo
 // cuando el pago fue imputado (efectivo/pasarela al registrar; Yape y
 // transferencia al verificarlos).
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { puedeVerPago, sucursalDelRegistrante } from "../_shared/permisos_pago.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { generarCronograma, TEA, TASA_MORA_DIARIA, PLAZO_DIAS } from "../_shared/cronograma.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
@@ -42,15 +47,22 @@ function identidad(f) {
 async function cargarComprobante(admin, perfil, pagoId) {
   const { data: comp, error } = await admin
     .from("comprobantes")
-    .select("id, serie, numero, emitido_en, datos, pagos!inner(estado, prestamos!inner(sucursal_id, prestatario_id, sucursales(nombre)))")
+    .select("id, serie, numero, emitido_en, datos, pagos!inner(estado, registra, prestamos!inner(sucursal_id, prestatario_id, sucursales(nombre)))")
     .eq("pago_id", pagoId)
     .maybeSingle();
   if (error) return { error: errorResponse("No se pudo leer el comprobante", 500, "INTERNAL_ERROR") };
   if (!comp) {
     return { error: errorResponse("El pago aún no tiene comprobante (puede estar pendiente de verificación)", 404, "COMPROBANTE_INEXISTENTE") };
   }
-  const errorSucursal = assertSucursalPropia(perfil, comp.pagos?.prestamos?.sucursal_id);
-  if (errorSucursal) return { error: errorSucursal };
+  const registrante = await sucursalDelRegistrante(admin, comp.pagos?.registra);
+  if (registrante.error) return { error: errorResponse("No se pudo leer el comprobante", 500, "INTERNAL_ERROR") };
+  if (!puedeVerPago(perfil, {
+    sucursalPrestamo: comp.pagos?.prestamos?.sucursal_id ?? null,
+    sucursalRegistrante: registrante.sucursal,
+    registra: comp.pagos?.registra ?? null,
+  })) {
+    return { error: errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH") };
+  }
 
   let atendidoPor = null;
   if (UUID.test(comp.datos?.registrado_por ?? "")) {
