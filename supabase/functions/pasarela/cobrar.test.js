@@ -80,6 +80,7 @@ Deno.test("nunca cobra si la validación previa falla", async () => {
   const casos = [
     [escenario(), { monto: -1 }, 400],
     [escenario({ prestamo: null }), {}, 404],
+    [escenario({ prestamo: { id: PRESTAMO, sucursal_id: "otra", estado: "ACTIVO" } }), {}, 403],
     [escenario({ prestamo: { id: PRESTAMO, sucursal_id: SUCURSAL, estado: "PAGADO" } }), {}, 409],
     [escenario({ cabe: false }), {}, 409],
   ];
@@ -87,13 +88,6 @@ Deno.test("nunca cobra si la validación previa falla", async () => {
     assertEquals((await correr(cambios)).status, status);
     assertEquals(hechos.cobros.length, 0);
   }
-});
-
-Deno.test("aprobado: se puede cobrar un préstamo de otra sucursal", async () => {
-  const { correr, hechos } = escenario({ prestamo: { id: PRESTAMO, sucursal_id: "otra", estado: "ACTIVO" } });
-  const r = await correr();
-  assertEquals([r.status, r.body.pagoId], [201, "P-1"]);
-  assertEquals(hechos.cobros.length, 1);
 });
 
 Deno.test("el mismo intento repetido no vuelve a cobrar", async () => {
