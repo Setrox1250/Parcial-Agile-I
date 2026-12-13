@@ -10,6 +10,7 @@ import {
   contarPorSemaforo,
   filtrarPorSemaforo,
   crearSecuencia,
+  cuotaAnteriorPendiente,
 } from './tablaCuotas.js'
 
 const fila = (cuotaId, semaforo, cambios = {}) => ({
@@ -164,4 +165,40 @@ test('etiquetasVisibles: textos de las etiquetas sin repetir el chip "Pagada"', 
   assert.deepEqual(etiquetasVisibles(fila('a', 'NEGRO', { etiquetas: ['PAGADA'] })), [])
   assert.deepEqual(etiquetasVisibles(fila('a', 'NEGRO', { etiquetas: ['PAGADA', 'OTRA_SUCURSAL'] })), ['Otra sucursal'])
   assert.deepEqual(etiquetasVisibles(fila('a', 'ROJO')), [])
+})
+
+test('cuotaAnteriorPendiente: sin cuotas anteriores devuelve null', () => {
+  const filas = [fila('a', 'ROJO', { prestamoId: 'P', numero: 2 }), fila('b', 'VERDE', { prestamoId: 'P', numero: 3 })]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 2), null)
+})
+
+test('cuotaAnteriorPendiente: devuelve la cuota anterior pendiente', () => {
+  const anterior = fila('a', 'ROJO', { prestamoId: 'P', numero: 1 })
+  const filas = [anterior, fila('b', 'VERDE', { prestamoId: 'P', numero: 2 })]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 2), anterior)
+})
+
+test('cuotaAnteriorPendiente: ignora la anterior ya pagada (NEGRO)', () => {
+  const filas = [fila('a', 'NEGRO', { prestamoId: 'P', numero: 1 }), fila('b', 'VERDE', { prestamoId: 'P', numero: 2 })]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 2), null)
+})
+
+test('cuotaAnteriorPendiente: con varias anteriores devuelve la de menor número', () => {
+  const primera = fila('a', 'ROJO', { prestamoId: 'P', numero: 1 })
+  const filas = [
+    fila('c', 'ROJO', { prestamoId: 'P', numero: 2 }),
+    primera,
+    fila('d', 'VERDE', { prestamoId: 'P', numero: 3 }),
+  ]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 3), primera)
+})
+
+test('cuotaAnteriorPendiente: ignora las filas de otros préstamos', () => {
+  const filas = [fila('a', 'ROJO', { prestamoId: 'Q', numero: 1 }), fila('b', 'VERDE', { prestamoId: 'P', numero: 2 })]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 2), null)
+})
+
+test('cuotaAnteriorPendiente: la primera cuota no tiene anterior', () => {
+  const filas = [fila('a', 'ROJO', { prestamoId: 'P', numero: 1 }), fila('b', 'VERDE', { prestamoId: 'P', numero: 2 })]
+  assert.equal(cuotaAnteriorPendiente(filas, 'P', 1), null)
 })

@@ -44,6 +44,7 @@ function CuotasEnVivo() {
         <PanelCobro
           key={cobro.prestamoId}
           prestamoId={cobro.prestamoId}
+          cuotaNumero={cobro.numero}
           filas={filas}
           onRegistrado={() => recargar()}
           onCerrar={() => setCobro(null)}
@@ -75,6 +76,7 @@ function ResultadosCuotas({ q, recarga, onVolver }) {
         <PanelCobro
           key={cobro.prestamoId}
           prestamoId={cobro.prestamoId}
+          cuotaNumero={cobro.numero}
           filas={filas}
           onRegistrado={() => recargar()}
           onCerrar={() => setCobro(null)}

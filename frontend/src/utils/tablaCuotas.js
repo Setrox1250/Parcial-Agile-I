@@ -74,6 +74,17 @@ export function filtrarPorSemaforo(filas, filtro) {
   return filas.filter((fila) => fila.semaforo === filtro || fila.semaforo === 'NEGRO')
 }
 
+// Cuota pendiente más antigua del mismo préstamo anterior a `numero` (la de
+// menor número que no esté pagada), o null si no hay ninguna.
+export function cuotaAnteriorPendiente(filas, prestamoId, numero) {
+  let anterior = null
+  for (const f of filas) {
+    if (f.prestamoId !== prestamoId || f.semaforo === 'NEGRO' || !(f.numero < numero)) continue
+    if (anterior === null || f.numero < anterior.numero) anterior = f
+  }
+  return anterior
+}
+
 // Control de solicitudes: solo la última emitida es vigente, para que una
 // respuesta tardía no pise a una más nueva.
 export function crearSecuencia() {
