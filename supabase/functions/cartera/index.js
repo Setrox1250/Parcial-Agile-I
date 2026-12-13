@@ -90,7 +90,7 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
 
   const [cuotasRes, expRes] = await Promise.all([
     admin.from("cuotas").select("id, prestamo_id, numero, vencimiento, total_programado").in("prestamo_id", ids).order("numero"),
-    admin.from("expdedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
+    admin.from("expedientes_extrajudicial").select("prestamo_id").in("prestamo_id", ids).eq("estado", "ABIERTO"),
   ]);
   if (cuotasRes.error || expRes.error) throw new Error(`detalle: ${(cuotasRes.error ?? expRes.error).message}`);
   const cuotas = cuotasRes.data ?? [];
