@@ -64,10 +64,12 @@ El último caso abre un expediente extrajudicial y aparece
 solo al buscar al cliente en **Resumen**. Usa clientes distintos si la mora
 del primer préstamo bloquea otra solicitud.
 
-El indicador `public.configuracion_originacion.modo_demo` está desactivado
-por defecto. Solo el propietario de la base de evaluación debe cambiarlo.
-Al desactivarlo y recargar la web vuelven el cotejo y la fecha de hoy obligatoria.
-El cambio conserva los préstamos registrados y las revisiones previas.
+El modo demo (`public.configuracion_originacion.modo_demo`) queda **activo de forma
+permanente** (migración `20261214120000`): el profesor pidió poder originar préstamos
+con bastante antigüedad para probar mora, colores y judiciales. Si algún día se
+quiere volver al cotejo presencial y a la fecha de hoy obligatoria, basta
+`UPDATE public.configuracion_originacion SET modo_demo = false;` y recargar la web;
+los préstamos registrados y las revisiones previas se conservan.
 
 ### Demo local de originación
 
