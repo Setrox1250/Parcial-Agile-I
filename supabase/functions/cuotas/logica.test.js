@@ -83,9 +83,9 @@ Deno.test('etiquetas de la cuota en la búsqueda', () => {
   );
 });
 
-Deno.test('esCobrable: activo, no judicial y con deuda', () => {
+Deno.test('esCobrable: activo y con deuda, también si es judicial', () => {
   assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: false, totalAdeudado: 50 }), true);
-  assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: true, totalAdeudado: 50 }), false, 'judicial');
+  assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: true, totalAdeudado: 50 }), true, 'judicial se cobra con normalidad');
   assertEquals(esCobrable({ estadoPrestamo: 'PAGADO', judicial: false, totalAdeudado: 0 }), false);
   assertEquals(esCobrable({ estadoPrestamo: 'ACTIVO', judicial: false, totalAdeudado: 0.005 }), false, 'sin deuda');
   assertEquals(esCobrable({ estadoPrestamo: 'CANCELADO', judicial: false, totalAdeudado: 50 }), false);

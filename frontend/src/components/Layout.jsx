@@ -117,7 +117,8 @@ export default function Layout() {
     evento.preventDefault()
     const termino = busquedaGlobal.trim()
     if (termino) {
-      navigate(`/consulta?q=${encodeURIComponent(termino)}`)
+      // Inicio busca cuotas de todas las sucursales (R1, R4.1); Consulta solo ve la propia.
+      navigate(`/inicio?q=${encodeURIComponent(termino)}`)
       setBusquedaGlobal('')
     }
   }

@@ -468,7 +468,7 @@ export default function ConsultaPage() {
                     ) : (
                       <div className="consulta-tabla-envoltura">
                         <table className="consulta-tabla">
-                          <thead><tr><th>Fecha</th><th>Préstamo</th><th>Monto</th><th>Medio</th><th>Referencia</th><th>Estado</th></tr></thead>
+                          <thead><tr><th>Fecha</th><th>Préstamo</th><th>Monto</th><th>Medio</th><th>Referencia</th><th>Estado</th><th>Comprobante</th></tr></thead>
                           <tbody>
                             {pagos.map((pago) => (
                               <tr key={pago.id}>
@@ -481,6 +481,11 @@ export default function ConsultaPage() {
                                   <span className={`consulta-badge consulta-badge--${pago.estado === 'CONFIRMADO' ? 'ok' : pago.estado === 'RECHAZADO' || pago.estado === 'REVERSADO' ? 'muted' : 'info'}`}>
                                     {pago.estado}
                                   </span>
+                                </td>
+                                <td>
+                                  {pago.estado === 'CONFIRMADO' ? (
+                                    <Boton type="button" variante="secundario" onClick={() => navegar(`/comprobantes/${pago.id}`)}>Ver</Boton>
+                                  ) : '—'}
                                 </td>
                               </tr>
                             ))}

@@ -4,6 +4,8 @@ import { listarCobranza, verificarPago } from '../../services/pagos'
 import RegistrarCobro from '../../components/cobranza/RegistrarCobro.jsx'
 import ValidarVoucher from '../../components/cobranza/ValidarVoucher.jsx'
 import Dialogo from '../../components/ui/Dialogo.jsx'
+import Modal from '../../components/ui/Modal.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
 import { normalizarPrestamo } from '../../utils/cobranza.js'
 import { nombreMedio } from '../../utils/medios.js'
@@ -25,7 +27,11 @@ function fecha(iso) {
 
 export default function CobranzasPage({ registro = false }) {
   const navegar = useNavigate()
+  const { usuario } = useAuth()
+  const esAdmin = usuario?.rol === 'ADMIN'
   const [searchParams] = useSearchParams()
+  const prestamoPedido = registro ? searchParams.get('prestamo') : null
+  const [reverso, setReverso] = useState(null)
   const [prestamos, setPrestamos] = useState([])
   const [pendientes, setPendientes] = useState([])
   const [recientes, setRecientes] = useState([])
@@ -37,7 +43,7 @@ export default function CobranzasPage({ registro = false }) {
 
   const cargar = useCallback(async () => {
     setError(null)
-    const respuesta = await listarCobranza()
+    const respuesta = await listarCobranza({ prestamo: prestamoPedido ?? undefined })
     if (!respuesta.ok) {
       setError(respuesta.error.message)
     } else {
@@ -46,7 +52,7 @@ export default function CobranzasPage({ registro = false }) {
       setRecientes(respuesta.data.recientes)
     }
     setCargando(false)
-  }, [])
+  }, [prestamoPedido])
 
   useEffect(() => {
     cargar()
@@ -87,6 +93,22 @@ export default function CobranzasPage({ registro = false }) {
       },
       onCancelar: () => setDialogo(null),
     })
+  }
+
+  const reversar = async () => {
+    setOcupado(true)
+    const respuesta = await verificarPago(reverso.pago.id, 'REVERSAR', reverso.motivo.trim())
+    setOcupado(false)
+    const pago = reverso.pago
+    if (!respuesta.ok) { setReverso({ ...reverso, error: respuesta.error.message }); return }
+    setReverso(null)
+    setDialogo({
+      tipo: 'informacion',
+      titulo: 'Pago reversado',
+      mensaje: `El cobro de ${PEN.format(pago.monto)} quedó reversado: el saldo y la mora se recalculan. Si el dinero ya se cobró por una pasarela, devuélvelo desde el panel de la pasarela.`,
+      onAceptar: () => setDialogo(null),
+    })
+    await cargar()
   }
 
   if (registro && cargando) {
@@ -135,8 +157,8 @@ export default function CobranzasPage({ registro = false }) {
           <h2>Registrar cobro</h2>
           <p className="cargando">
             Efectivo y pagos en línea se confirman al registrarlos; Yape con QR (Flow) se confirma cuando Flow
-            notifica el pago; Yape con número de operación y transferencia CCI quedan pendientes hasta que otro
-            usuario verifique el abono (RN-23). Cada pago confirmado genera su comprobante.
+            notifica el pago; Yape con número de operación se confirma al validar el voucher y la transferencia CCI queda
+            pendiente hasta que otro usuario verifique el abono (RN-23). Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -169,7 +191,9 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{p.medio === 'YAPE' ? 'Yape · ' : ''}{p.referencia ?? '—'}</td>
                   <td>
                     <ValidarVoucher compacto pagoId={p.id} medio={p.medio} onValidado={() => cargar()} />
-                    {p.registradoPorMi ? (
+                    {p.medio === 'YAPE' ? (
+                      <span className="etiqueta">Yape: se confirma al validar el voucher</span>
+                    ) : p.registradoPorMi ? (
                       <span className="etiqueta">Lo confirma otro usuario</span>
                     ) : (
                       <button
@@ -203,7 +227,7 @@ export default function CobranzasPage({ registro = false }) {
         ) : (
           <TablaDatos
             filas={recientes}
-            columnas={['Registrado', 'Prestatario', 'Monto', 'Medio', 'Estado', 'Confirmado', 'Imputado', 'Comprobante']}
+            columnas={['Registrado', 'Prestatario', 'Monto', 'Medio', 'Estado', 'Confirmado', 'Imputado', 'Comprobante', ...(esAdmin ? ['Corrección'] : [])]}
             clave={(p) => p.id}
             buscarEn={(p) => `${p.prestatario?.nombre ?? ''} ${p.referencia ?? ''} ${p.monto} ${ESTADOS[p.estado] ?? p.estado}`}
             filtros={[
@@ -229,6 +253,13 @@ export default function CobranzasPage({ registro = false }) {
                       <button type="button" className="btn btn-secundario" onClick={() => navegar(`/comprobantes/${p.id}`)}>Ver</button>
                     ) : '—'}
                   </td>
+                  {esAdmin && (
+                    <td>
+                      {p.estado === 'CONFIRMADO' ? (
+                        <button type="button" className="btn btn-secundario" onClick={() => setReverso({ pago: p, motivo: '', error: null })}>Reversar</button>
+                      ) : '—'}
+                    </td>
+                  )}
                 </tr>
             )}
           />
@@ -238,6 +269,33 @@ export default function CobranzasPage({ registro = false }) {
           Los pagos por Yape o transferencia pendientes no reducen el saldo hasta que se verifique el abono.
         </p>
       </div>
+
+      {reverso && (
+        <Modal
+          className="dialogo-modal"
+          eyebrow="CORRECCIÓN"
+          titulo="Reversar un cobro confirmado"
+          onCerrar={ocupado ? undefined : () => setReverso(null)}
+          bloquearCierre={ocupado}
+          busy={ocupado}
+          acciones={(
+            <>
+              <button type="button" className="btn btn-secundario" disabled={ocupado} onClick={() => setReverso(null)}>Cancelar</button>
+              <button type="button" className="btn" disabled={ocupado || reverso.motivo.trim().length < 5} onClick={reversar}>Reversar cobro</button>
+            </>
+          )}
+        >
+          <p>
+            Cobro de {PEN.format(reverso.pago.monto)} de {reverso.pago.prestatario?.nombre ?? 'el cliente'}. El saldo
+            vuelve a la cuota, la mora se recalcula y queda registrado quién lo hizo.
+          </p>
+          <label>
+            Motivo (mínimo 5 caracteres)
+            <input type="text" value={reverso.motivo} maxLength={200} onChange={(e) => setReverso({ ...reverso, motivo: e.target.value, error: null })} />
+          </label>
+          {reverso.error && <div className="aviso aviso-error">{reverso.error}</div>}
+        </Modal>
+      )}
 
       {dialogo && (
         <Dialogo

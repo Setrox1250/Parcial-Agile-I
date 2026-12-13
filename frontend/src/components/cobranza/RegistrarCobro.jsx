@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
 import ValidarVoucher from './ValidarVoucher.jsx'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { disponibilidadVouchers } from '../../services/vouchers.js'
 import { registrarPago } from '../../services/pagos.js'
 import {
   cobrarEnLinea, configuracionPasarela, consultarOrdenFlow, crearOrdenFlow,
@@ -59,17 +61,22 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const cuotasIniciales = inicial?.cuotas ?? []
   const siguienteInicial = cuotasIniciales.find((c) => c.totalAdeudado > 0)
 
+  const { usuario } = useAuth()
+  // El efectivo sale de la caja de un supervisor: el administrador no puede abrir caja.
+  const puedeEfectivo = usuario?.rol !== 'ADMIN'
   const [paso, setPaso] = useState('datos')
   const [prestamoId, setPrestamoId] = useState(inicial?.id ?? '')
   const [cuotas, setCuotas] = useState(cuotasIniciales)
   const [cargandoCuotas, setCargandoCuotas] = useState(false)
   const [seleccion, setSeleccion] = useState(siguienteInicial ? [siguienteInicial.numero] : [])
   const [monto, setMonto] = useState(siguienteInicial ? siguienteInicial.totalAdeudado.toFixed(2) : '')
-  const [medio, setMedio] = useState('EFECTIVO')
+  const [medio, setMedio] = useState(usuario?.rol === 'ADMIN' ? 'TRANSFERENCIA' : 'EFECTIVO')
   const [referencia, setReferencia] = useState('')
   const [email, setEmail] = useState('')
   const [opcionesEnLinea, setOpcionesEnLinea] = useState([])
   const [flowConfig, setFlowConfig] = useState(null)
+  // El Yape con número de operación solo se ofrece si ValidApi lo valida solo (M4).
+  const [yapeValidable, setYapeValidable] = useState(false)
   const [orden, setOrden] = useState(null)
   const navegar = useNavigate()
   const [error, setError] = useState(null)
@@ -79,6 +86,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   // RN-31: mismo cobro reenviado -> un solo pago (se renueva tras cada cobro).
   const [claveIdempotencia, setClaveIdempotencia] = useState(() => crypto.randomUUID())
   const solicitudCuotas = useRef(0)
+
+  useEffect(() => {
+    let vigente = true
+    disponibilidadVouchers().then((d) => { if (vigente) setYapeValidable(d?.yape === true) })
+    return () => { vigente = false }
+  }, [])
 
   useEffect(() => {
     configuracionPasarela().then((r) => {
@@ -463,12 +476,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <label>
               Medio
               <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
-                <option value="EFECTIVO">Efectivo</option>
+                {puedeEfectivo && <option value="EFECTIVO">Efectivo</option>}
                 {flowConfig?.habilitada && (
                   <option value="FLOW">{NOMBRE_MEDIO.FLOW}{flowConfig.sandbox ? ' — pruebas' : ''}</option>
                 )}
                 <option value="TRANSFERENCIA">Transferencia CCI</option>
-                <option value="YAPE">Yape (número de operación)</option>
+                {yapeValidable && <option value="YAPE">Yape (número de operación)</option>}
                 {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
               </select>
             </label>
@@ -617,7 +630,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               </button>
             )}
             {paso === 'esperando' && (
-              <button type="button" className="btn btn-secundario" onClick={onCerrar}>Salir (la orden sigue activa)</button>
+              <button type="button" className="btn btn-secundario" onClick={onCerrar}>Salir (si el cliente paga, el cobro aparece en el historial de Cobranza)</button>
             )}
             {paso === 'listo' && <button type="button" className="btn" onClick={onCerrar}>Listo</button>}
           </footer>
