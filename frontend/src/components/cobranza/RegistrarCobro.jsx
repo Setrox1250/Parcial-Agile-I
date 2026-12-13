@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
-import { useEffect } from 'react'
+import ValidarVoucher from './ValidarVoucher.jsx'
 import { useNavigate } from 'react-router-dom'
 import { registrarPago } from '../../services/pagos.js'
-import { cobrarEnLinea, configuracionPasarela } from '../../services/pasarela.js'
+import {
+  cobrarEnLinea, configuracionPasarela, consultarOrdenFlow, crearOrdenFlow,
+} from '../../services/pasarela.js'
 import PagoEnLinea from './PagoEnLinea.jsx'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
@@ -11,8 +13,23 @@ import { correoValido } from '../../utils/correo.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
-const NOMBRE_MEDIO = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia' }
+const NOMBRE_MEDIO = {
+  EFECTIVO: 'Efectivo',
+  FLOW: 'Yape con QR / banca móvil / agente (Flow)',
+  YAPE: 'Yape (número de operación)',
+  TRANSFERENCIA: 'Transferencia CCI',
+}
 const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape en línea' }
+
+// Datos visibles del negocio académico y de la cuenta que recibe transferencias.
+const EMPRESA = import.meta.env.VITE_NOMBRE_EMPRESA || 'Empresa de préstamos'
+const RECEPTOR = {
+  titular: import.meta.env.VITE_TITULAR_RECEPTOR || '',
+  banco: import.meta.env.VITE_BANCO_RECEPTOR || '',
+  cci: import.meta.env.VITE_CCI_RECEPTOR || '',
+}
+const MINIMO_FLOW = 2
+const ESPERA_FLOW_MS = 4000
 
 const PASOS = [
   { titulo: 'Datos del cobro', descripcion: 'Cuotas, monto y medio' },
@@ -52,6 +69,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const [referencia, setReferencia] = useState('')
   const [email, setEmail] = useState('')
   const [opcionesEnLinea, setOpcionesEnLinea] = useState([])
+  const [flowConfig, setFlowConfig] = useState(null)
+  const [orden, setOrden] = useState(null)
   const navegar = useNavigate()
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -71,6 +90,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
         publicKey: p.publicKey,
         etiqueta: `${NOMBRE_METODO[metodo] ?? metodo} (${p.nombre})`,
       }))))
+      setFlowConfig(r.data.flow ?? null)
     })
   }, [])
 
@@ -83,7 +103,41 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const siguienteCuota = cuotasPendientes[0]
   const requiereReferencia = medio === 'TRANSFERENCIA' || medio === 'YAPE'
   const enLinea = opcionesEnLinea.find((o) => o.valor === medio) ?? null
+  const flow = medio === 'FLOW'
   const nombreMedioElegido = enLinea?.etiqueta ?? NOMBRE_MEDIO[medio]
+
+  // Mientras la orden de Flow está pendiente se consulta su estado; el servidor
+  // también consulta a Flow por si la notificación no llegó.
+  useEffect(() => {
+    if (paso !== 'esperando' || !orden?.id) return undefined
+    let activo = true
+    const id = setInterval(async () => {
+      const r = await consultarOrdenFlow(orden.id)
+      if (!activo || !r.ok) return
+      setOrden(r.data)
+      if (r.data.estado === 'PAGADA') {
+        clearInterval(id)
+        const pago = { id: r.data.pagoId, estado: 'CONFIRMADO', monto: r.data.montoPagado ?? r.data.monto }
+        setResultado({ pago, idempotente: false, comprobante: null, flow: r.data })
+        setPaso('listo')
+        setClaveIdempotencia(crypto.randomUUID())
+        onRegistrado?.(pago)
+      } else if (['RECHAZADA', 'ANULADA', 'PAGADA_SIN_REGISTRO'].includes(r.data.estado)) {
+        clearInterval(id)
+        setDialogo({
+          titulo: r.data.estado === 'PAGADA_SIN_REGISTRO' ? 'Pago recibido sin registrar' : 'Pago no completado',
+          mensaje: r.data.estado === 'PAGADA_SIN_REGISTRO'
+            ? `Flow cobró la orden ${r.data.flowOrder}, pero el sistema no pudo imputarla (${r.data.motivo}). Concílielo manualmente.`
+            : `La orden de Flow quedó ${r.data.estado.toLowerCase()}. Genere un nuevo cobro.`,
+        })
+        setClaveIdempotencia(crypto.randomUUID())
+      }
+    }, ESPERA_FLOW_MS)
+    return () => {
+      activo = false
+      clearInterval(id)
+    }
+  }, [paso, orden?.id, onRegistrado])
 
   function aplicarCuotas(lista) {
     const sig = lista.find((c) => c.totalAdeudado > 0)
@@ -170,6 +224,18 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
       setError(medio === 'YAPE' ? 'El pago por Yape requiere el número de operación.' : 'La transferencia requiere la referencia del abono.')
       return
     }
+    if (flow && montoNum <= MINIMO_FLOW) {
+      setError('Con Flow el monto debe ser mayor a S/ 2,00. Use efectivo para montos menores.')
+      return
+    }
+    if (flow && email.trim() && !correoValido(email)) {
+      setError('Ingrese un correo válido o déjelo vacío.')
+      return
+    }
+    if (flow && !email.trim() && !flowConfig?.emailPorDefecto) {
+      setError('Flow necesita un correo del pagador para enviar el código de pago.')
+      return
+    }
     if (enLinea && !correoValido(email)) {
       setError('Ingrese un correo real del cliente (por ejemplo, nombre@gmail.com). La pasarela no admite dominios .test.')
       return
@@ -185,8 +251,30 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     onRegistrado?.(pago)
   }
 
-  // Efectivo, Yape con número de operación y transferencia.
+  async function cobrarConFlow() {
+    // La pestaña se abre en el clic para que el navegador no la bloquee.
+    const ventana = window.open('', '_blank')
+    if (ventana) ventana.opener = null
+    const r = await crearOrdenFlow({
+      prestamoId, monto: Number(monto), email: email.trim(), idempotencyKey: claveIdempotencia,
+    })
+    if (!r.ok) {
+      ventana?.close()
+      setDialogo({ titulo: 'No se pudo crear el cobro en Flow', mensaje: r.error.message })
+      setClaveIdempotencia(crypto.randomUUID())
+      return
+    }
+    if (ventana) ventana.location.href = r.data.urlPago
+    setOrden(r.data)
+    setPaso('esperando')
+  }
+
+  // Efectivo, Yape con número de operación, transferencia y Flow.
   async function confirmar() {
+    if (flow) {
+      await cobrarConFlow()
+      return
+    }
     setEnviando(true)
     try {
       const respuesta = await registrarPago({
@@ -237,7 +325,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     ? 'Registrar cobro'
     : paso === 'confirmar'
       ? 'Confirmación del cobro'
-      : 'Cobro registrado'
+      : paso === 'esperando'
+        ? 'Esperando el pago'
+        : 'Cobro registrado'
 
   return (
     <>
@@ -250,8 +340,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
         <div className="tarjeta registro-cobro-contenido">
         <ol className="flujo-credito" aria-label="Progreso del registro de cobro">
           {PASOS.map((p, i) => {
-            const actual = (paso === 'datos' && i === 0) || (paso === 'confirmar' && i === 1) || (paso === 'listo' && i === 2)
-            const hecho = (paso === 'confirmar' && i === 0) || (paso === 'listo' && i < 2)
+            const actual = (paso === 'datos' && i === 0) || (paso === 'confirmar' && i === 1) || ((paso === 'listo' || paso === 'esperando') && i === 2)
+            const hecho = (paso === 'confirmar' && i === 0) || ((paso === 'listo' || paso === 'esperando') && i < 2)
             const estado = hecho ? 'completado' : actual ? 'actual' : 'pendiente'
             return (
               <li className={`flujo-credito-paso flujo-credito-paso--${estado}`} key={p.titulo}>
@@ -374,11 +464,29 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Medio
               <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
                 <option value="EFECTIVO">Efectivo</option>
-                <option value="YAPE">Yape (con número de operación)</option>
-                <option value="TRANSFERENCIA">Transferencia</option>
+                {flowConfig?.habilitada && (
+                  <option value="FLOW">{NOMBRE_MEDIO.FLOW}{flowConfig.sandbox ? ' — pruebas' : ''}</option>
+                )}
+                <option value="TRANSFERENCIA">Transferencia CCI</option>
+                <option value="YAPE">Yape (número de operación)</option>
                 {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
               </select>
             </label>
+
+            {flow && (
+              <label>
+                Correo del pagador (Flow le envía el código de pago){flowConfig?.emailPorDefecto ? ' — opcional' : ''}
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@correo.com" disabled={enviando} />
+              </label>
+            )}
+
+            {medio === 'TRANSFERENCIA' && RECEPTOR.cci && (
+              <div className="aviso cobranza-receptor">
+                <strong>Cuenta para la transferencia — {EMPRESA}</strong>
+                <span>Titular: {RECEPTOR.titular || '—'} · Banco: {RECEPTOR.banco || '—'}</span>
+                <span>CCI: {RECEPTOR.cci}</span>
+              </div>
+            )}
 
             {enLinea && (
               <label>
@@ -389,12 +497,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
 
             {requiereReferencia && (
               <label>
-                {medio === 'YAPE' ? 'Número de operación Yape' : 'Referencia del abono'}
+                {medio === 'YAPE' ? 'Número de operación Yape' : 'Número de operación de la transferencia'}
                 <input
                   type="text"
                   value={referencia}
                   onChange={(e) => setReferencia(e.target.value)}
-                  placeholder={medio === 'YAPE' ? 'N.° de operación del Yape' : 'CCI, operación o voucher'}
+                  placeholder={medio === 'YAPE' ? 'N.° de operación del Yape' : 'N.° de operación que figura en el voucher'}
                   required
                   disabled={enviando}
                 />
@@ -413,9 +521,11 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <p className="cobranza-confirmacion-nota">
               {medio === 'EFECTIVO'
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
-                : enLinea
-                  ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
-                  : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
+                : flow
+                  ? 'Se abrirá la página de pago de Flow en otra pestaña. Elija PagoEfectivo para mostrar el QR con el monto: el cliente lo escanea con Yape y confirma. También puede pagar con banca móvil o en un agente con el código CIP. El pago se confirma solo cuando Flow lo notifica.'
+                  : enLinea
+                    ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
+                    : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
@@ -439,6 +549,24 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
           </div>
         )}
 
+        {paso === 'esperando' && orden && (
+          <div className="cobranza-confirmacion cobranza-flow">
+            <p className="tarjeta-eyebrow">{EMPRESA}</p>
+            <h2>Cobro de {PEN.format(orden.monto)}</h2>
+            <ol>
+              <li>En la pestaña de Flow, elija <strong>PagoEfectivo</strong> (o billeteras).</li>
+              <li>El cliente escanea el QR con Yape, revisa el monto y le da a <strong>Yapear</strong>.</li>
+              <li>También puede pagar con el código CIP en su banca móvil (pago de servicios) o en un agente.</li>
+            </ol>
+            <p className="cargando" aria-live="polite">
+              Estado: {orden.estado === 'PENDIENTE' ? 'esperando el pago…' : orden.estado}
+            </p>
+            <a className="btn btn-secundario" href={orden.urlPago} target="_blank" rel="noreferrer">
+              Abrir de nuevo la página de pago
+            </a>
+          </div>
+        )}
+
         {paso === 'listo' && resultado && (
           <div className="cobranza-confirmacion">
             <p className="aviso aviso-ok">
@@ -451,6 +579,21 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <p className="cargando">
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.
             </p>
+            {resultado.flow && (
+              <p className="cargando">
+                Pagado por Flow{resultado.flow.medioPago ? ` (${resultado.flow.medioPago})` : ''} · Orden {resultado.flow.flowOrder}
+              </p>
+            )}
+            {resultado.pago.estado === 'PENDIENTE_VERIFICACION' && (
+              <ValidarVoucher
+                pagoId={resultado.pago.id}
+                medio={resultado.pago.medio ?? medio}
+                onValidado={(v) => {
+                  setResultado((actual) => ({ ...actual, pago: { ...actual.pago, estado: v.estado } }))
+                  onRegistrado?.(resultado.pago)
+                }}
+              />
+            )}
             {resultado.pago.estado === 'CONFIRMADO' && (
               <button type="button" className="btn" autoFocus onClick={() => navegar(`/comprobantes/${resultado.pago.id}`)}>
                 Ver e imprimir comprobante
@@ -469,7 +612,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               <button type="button" className="btn btn-secundario" onClick={() => setPaso('datos')} disabled={enviando}>Volver a modificar</button>
             )}
             {paso === 'confirmar' && !enLinea && (
-              <button type="button" className="btn" onClick={confirmar} disabled={enviando} autoFocus>{enviando ? 'Registrando…' : 'Confirmar registro'}</button>
+              <button type="button" className="btn" onClick={confirmar} disabled={enviando} autoFocus>
+                {enviando ? 'Registrando…' : flow ? 'Generar cobro en Flow' : 'Confirmar registro'}
+              </button>
+            )}
+            {paso === 'esperando' && (
+              <button type="button" className="btn btn-secundario" onClick={onCerrar}>Salir (la orden sigue activa)</button>
             )}
             {paso === 'listo' && <button type="button" className="btn" onClick={onCerrar}>Listo</button>}
           </footer>

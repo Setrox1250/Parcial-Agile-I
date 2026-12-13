@@ -544,3 +544,11 @@ input:focus, select:focus { border-color: #68b8bb; box-shadow: 0 0 0 3px rgba(8,
     box-shadow: 0 -8px 16px rgba(16, 43, 58, .06);
   }
 }
+
+/* Flow y validación de voucher */
+.cobranza-receptor { display: flex; flex-direction: column; gap: 0.25rem; }
+.cobranza-flow ol { margin: 0.5rem 0 1rem 1.25rem; line-height: 1.6; }
+.validar-voucher { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
+.validar-voucher > p { flex-basis: 100%; margin: 0; }
+.validar-voucher--compacto { margin: 0 0 0.5rem; }
+.validar-voucher--compacto input[type="file"] { max-width: 14rem; font-size: 0.85rem; }
