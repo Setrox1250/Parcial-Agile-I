@@ -1,7 +1,7 @@
 // HU-08: consulta de mora y expedientes extrajudiciales.
 // GET  /mora           -> moras abiertas y expedientes del ámbito autorizado.
-// PATCH /mora/expedientes/<uuid> -> { decision: CERRAR | MANTENER_ABIERTO, motivo } sobre un
-//                         expediente en revisión (su préstamo ya está pagado).
+// PATCH /mora/expedientes/<uuid> -> { decision: CONFIRMAR_CIERRE | REABRIR, motivo } sobre un
+//                         expediente cerrado sin revisar (su préstamo ya está pagado).
 // POST /mora/procesar  -> reproceso manual, exclusivo de ADMIN. El proceso
 //                         ordinario lo ejecuta pg_cron diariamente en BD.
 
@@ -66,7 +66,7 @@ async function listar(admin, perfil) {
   let expedientes = admin
     .from('expedientes_extrajudicial')
     .select(
-      `id, prestamo_id, evento_mora_id, fecha_escalamiento, estado, responsable, accion, resultado, creado_en, en_revision, revision_desde, decision_revision, motivo_revision, revisado_en, prestamos!inner(${SELECT_PRESTAMO})`,
+      `id, prestamo_id, evento_mora_id, fecha_escalamiento, estado, responsable, accion, resultado, creado_en, cierre_sin_revisar, cerrado_en, decision_revision, motivo_revision, revisado_en, prestamos!inner(${SELECT_PRESTAMO})`,
     )
     .order('fecha_escalamiento', { ascending: true })
     .limit(100)
@@ -107,8 +107,8 @@ async function listar(admin, perfil) {
         accion: expediente.accion,
         resultado: expediente.resultado,
         creadoEn: expediente.creado_en,
-        enRevision: expediente.en_revision === true,
-        revisionDesde: expediente.revision_desde,
+        cierreSinRevisar: expediente.cierre_sin_revisar === true,
+        cerradoEn: expediente.cerrado_en,
         decisionRevision: expediente.decision_revision,
         motivoRevision: expediente.motivo_revision,
         revisadoEn: expediente.revisado_en,
@@ -126,8 +126,8 @@ async function resolverRevision(admin, perfil, req, expedienteId, correlacion) {
   let cuerpo
   try { cuerpo = await req.json() } catch { return errorResponse('JSON inválido.', 400, 'INVALID_JSON') }
   const motivo = typeof cuerpo?.motivo === 'string' ? cuerpo.motivo.trim() : ''
-  if (!['CERRAR', 'MANTENER_ABIERTO'].includes(cuerpo?.decision) || motivo.length < 5) {
-    return errorResponse('Indique la decisión (cerrar o mantener abierto) y un motivo de al menos 5 caracteres.', 400, 'VALIDATION_ERROR')
+  if (!['CONFIRMAR_CIERRE', 'REABRIR'].includes(cuerpo?.decision) || motivo.length < 5) {
+    return errorResponse('Indique la decisión (confirmar el cierre o reabrir) y un motivo de al menos 5 caracteres.', 400, 'VALIDATION_ERROR')
   }
   const { data, error } = await admin.rpc('resolver_revision_expediente', {
     p_actor: perfil.auth_user_id, p_expediente: expedienteId, p_decision: cuerpo.decision, p_motivo: motivo,
@@ -138,7 +138,7 @@ async function resolverRevision(admin, perfil, req, expedienteId, correlacion) {
     const mensajes = {
       NO_AUTORIZADO: 'Solo el supervisor de la sucursal del préstamo o un administrador puede decidir.',
       EXPEDIENTE_INEXISTENTE: 'No existe el expediente.',
-      ESTADO_INVALIDO: 'El expediente ya no está en revisión.',
+      ESTADO_INVALIDO: 'El expediente ya fue revisado o no está cerrado sin revisar.',
     }
     return errorResponse(mensajes[data.motivo] ?? 'No se pudo registrar la decisión.', estados[data.motivo] ?? 400, data.motivo)
   }

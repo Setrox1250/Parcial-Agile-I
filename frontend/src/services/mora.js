@@ -34,7 +34,7 @@ export async function reprocesarMora() {
   }
 }
 
-// Decisión sobre un expediente en revisión: 'CERRAR' o 'MANTENER_ABIERTO', con motivo.
+// Revisión de un expediente cerrado sin revisar: 'CONFIRMAR_CIERRE' o 'REABRIR', con motivo.
 export async function resolverRevisionExpediente(expedienteId, decision, motivo) {
   try {
     const cuerpo = await llamarFuncion('mora', {

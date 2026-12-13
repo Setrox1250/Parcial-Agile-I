@@ -49,9 +49,9 @@ export default function MoraPage() {
     const respuesta = await resolverRevisionExpediente(decision.expediente.id, decision.accion, decision.motivo.trim())
     setGuardando(false)
     if (!respuesta.ok) { setDecision({ ...decision, error: respuesta.error.message }); return }
-    setMensaje(decision.accion === 'CERRAR'
-      ? 'Expediente cerrado: el cliente deja de estar bloqueado por él. El histórico se conserva.'
-      : 'Expediente mantenido abierto: el cliente sigue bloqueado hasta que se decida otra cosa.')
+    setMensaje(decision.accion === 'CONFIRMAR_CIERRE'
+      ? 'Cierre confirmado: el expediente queda cerrado y revisado. El histórico se conserva.'
+      : 'Expediente reabierto: seguirá abierto por tiempo indefinido y el cliente queda bloqueado para un préstamo nuevo.')
     setDecision(null)
     await cargar()
   }
@@ -138,11 +138,12 @@ export default function MoraPage() {
         <div className="cola-operativa-cabecera"><div><p className="tarjeta-eyebrow">ESCALAMIENTO</p><h2>Expedientes extrajudiciales</h2></div><span>{expedientes.length} expedientes</span></div>
         <p className="nota">
           El expediente conserva la traza de la racha; no elimina deuda ni ejecuta acciones de
-          cobranza fuera del sistema. Cuando el préstamo se paga, el expediente queda en revisión
-          (y sigue bloqueando al cliente) hasta que un supervisor lo cierre o lo mantenga abierto.
+          cobranza fuera del sistema. Cuando el préstamo se paga, el expediente se cierra y queda
+          marcado «cerrado sin revisar» hasta que un supervisor confirme el cierre o lo reabra
+          (reabierto sigue abierto por tiempo indefinido y bloquea al cliente).
         </p>
-        {expedientes.some((e) => e.enRevision) && (
-          <div className="aviso aviso-error">{expedientes.filter((e) => e.enRevision).length} expediente(s) esperan tu decisión.</div>
+        {expedientes.some((e) => e.cierreSinRevisar) && (
+          <div className="aviso aviso-error">{expedientes.filter((e) => e.cierreSinRevisar).length} expediente(s) cerrado(s) sin revisar.</div>
         )}
         {cargando ? (
           <p className="cargando">Cargando…</p>
@@ -164,19 +165,19 @@ export default function MoraPage() {
                   <td>{fecha(expediente.fechaEscalamiento)}</td>
                   <td>
                     <span className="etiqueta">{expediente.estado}</span>
-                    {expediente.enRevision && <> <span className="etiqueta">En revisión</span></>}
+                    {expediente.cierreSinRevisar && <> <span className="etiqueta">Cerrado sin revisar</span></>}
                   </td>
                   <td>{expediente.accion ?? expediente.resultado ?? 'Sin gestión registrada'}</td>
                   <td>
-                    {expediente.enRevision ? (
+                    {expediente.cierreSinRevisar ? (
                       <>
-                        <small className="cartera-detalle">Préstamo pagado: decide si se cierra</small>
-                        <button type="button" className="btn" onClick={() => setDecision({ expediente, accion: 'CERRAR', motivo: '', error: null })}>Cerrar expediente</button>{' '}
-                        <button type="button" className="btn btn-secundario" onClick={() => setDecision({ expediente, accion: 'MANTENER_ABIERTO', motivo: '', error: null })}>Mantener abierto</button>
+                        <small className="cartera-detalle">Se cerró al pagarse el préstamo{expediente.cerradoEn ? ` (${new Date(expediente.cerradoEn).toLocaleDateString('es-PE')})` : ''}</small>
+                        <button type="button" className="btn" onClick={() => setDecision({ expediente, accion: 'CONFIRMAR_CIERRE', motivo: '', error: null })}>Confirmar cierre</button>{' '}
+                        <button type="button" className="btn btn-secundario" onClick={() => setDecision({ expediente, accion: 'REABRIR', motivo: '', error: null })}>Reabrir</button>
                       </>
                     ) : expediente.decisionRevision ? (
                       <small className="cartera-detalle">
-                        {expediente.decisionRevision === 'CERRAR' ? 'Cerrado' : 'Mantenido abierto'} tras revisión: {expediente.motivoRevision}
+                        {expediente.decisionRevision === 'CONFIRMAR_CIERRE' ? 'Cierre confirmado' : 'Reabierto'} tras revisión: {expediente.motivoRevision}
                       </small>
                     ) : '—'}
                   </td>
@@ -190,7 +191,7 @@ export default function MoraPage() {
         <Modal
           className="dialogo-modal"
           eyebrow="REVISIÓN DE EXPEDIENTE"
-          titulo={decision.accion === 'CERRAR' ? 'Cerrar el expediente' : 'Mantener el expediente abierto'}
+          titulo={decision.accion === 'CONFIRMAR_CIERRE' ? 'Confirmar el cierre' : 'Reabrir el expediente'}
           onCerrar={guardando ? undefined : () => setDecision(null)}
           bloquearCierre={guardando}
           busy={guardando}
@@ -198,16 +199,16 @@ export default function MoraPage() {
             <>
               <button type="button" className="btn btn-secundario" disabled={guardando} onClick={() => setDecision(null)}>Cancelar</button>
               <button type="button" className="btn" disabled={guardando || decision.motivo.trim().length < 5} onClick={decidir}>
-                {decision.accion === 'CERRAR' ? 'Cerrar expediente' : 'Mantener abierto'}
+                {decision.accion === 'CONFIRMAR_CIERRE' ? 'Confirmar cierre' : 'Reabrir'}
               </button>
             </>
           )}
         >
           <p>
             {prestatario(decision.expediente.prestamo)}. Su préstamo ya está pagado.{' '}
-            {decision.accion === 'CERRAR'
-              ? 'Al cerrar el expediente el cliente puede volver a pedir un préstamo. El histórico se conserva.'
-              : 'El expediente sigue abierto por tiempo indefinido y el cliente sigue sin poder pedir un préstamo.'}
+            {decision.accion === 'CONFIRMAR_CIERRE'
+              ? 'El expediente queda cerrado y revisado; el cliente puede volver a pedir un préstamo. El histórico se conserva.'
+              : 'El expediente vuelve a abrirse por tiempo indefinido y el cliente queda sin poder pedir un préstamo.'}
           </p>
           <label>
             Motivo (mínimo 5 caracteres)
