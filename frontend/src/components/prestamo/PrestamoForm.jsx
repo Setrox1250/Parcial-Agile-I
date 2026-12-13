@@ -5,6 +5,7 @@ import Alerta from '../ui/Alerta.jsx'
 import Dialogo from '../ui/Dialogo.jsx'
 import VistaCronograma from './VistaCronograma.jsx'
 import { previewCronograma, originarPrestamo } from '../../services/prestamos.js'
+import { solicitarReposicion } from '../../services/reposicion.js'
 import { consultarElegibilidad } from '../../services/elegibilidad.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -29,6 +30,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const permiteFechaAnterior = usuario?.originacion_modo_demo === true
 
   const [clave, setClave] = useState(() => crypto.randomUUID())
+  const [claveReposicion, setClaveReposicion] = useState(() => crypto.randomUUID())
+  const [solicitando, setSolicitando] = useState(false)
   const [metodo, setMetodo] = useState(esAdmin ? 'TRANSFERENCIA' : 'EFECTIVO')
   const [referencia, setReferencia] = useState('')
   const [paso, setPaso] = useState('datos')
@@ -156,6 +159,16 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         idempotencyKey: clave,
       })
       if (!respuesta.ok) {
+        // Sin saldo para entregar efectivo: el asesor puede pedir reposición al administrador.
+        if (respuesta.error.code === 'CAJA_SALDO_INSUFICIENTE') {
+          setDialogo({
+            tipo: 'confirmacion',
+            accion: 'reposicion',
+            titulo: 'Caja sin saldo suficiente',
+            mensaje: `${respuesta.error.message} Puedes solicitar una reposición al administrador, que repone hasta el monto con el que abriste la caja, o entregar por transferencia.`,
+          })
+          return
+        }
         setDialogo({
           tipo: 'advertencia',
           titulo: 'No se pudo originar el préstamo',
@@ -183,9 +196,26 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     }
   }
 
+  async function pedirReposicion() {
+    setSolicitando(true)
+    const respuesta = await solicitarReposicion(claveReposicion)
+    setSolicitando(false)
+    if (respuesta.ok) {
+      window.dispatchEvent(new Event('reposiciones-actualizadas'))
+      setDialogo({
+        tipo: 'advertencia',
+        titulo: 'Reposición solicitada',
+        mensaje: 'El administrador recibió el aviso. Cuando recibas el efectivo en Reposiciones, vuelve a confirmar este préstamo; el registro no se duplica.',
+      })
+      return
+    }
+    setDialogo({ tipo: 'advertencia', titulo: 'No se pudo solicitar la reposición', mensaje: respuesta.error.message })
+  }
+
   function reiniciar() {
     setDialogo(null)
     setClave(crypto.randomUUID())
+    setClaveReposicion(crypto.randomUUID())
     setReferencia('')
     setMonto('')
     setFecha(hoyLima())
@@ -345,7 +375,10 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
           tipo={dialogo.tipo}
           titulo={dialogo.titulo}
           mensaje={dialogo.mensaje}
-          onAceptar={dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}
+          textoAceptar={dialogo.accion === 'reposicion' ? 'Solicitar reposición' : undefined}
+          textoCancelar={dialogo.accion === 'reposicion' ? 'Cerrar' : undefined}
+          ocupado={solicitando}
+          onAceptar={dialogo.accion === 'reposicion' ? pedirReposicion : dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}
           onCancelar={dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}
         />
       )}
