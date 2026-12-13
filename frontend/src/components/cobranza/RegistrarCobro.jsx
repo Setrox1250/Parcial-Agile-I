@@ -522,7 +522,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               {medio === 'EFECTIVO'
                 ? 'El efectivo se confirma al registrarlo y el saldo se actualiza de inmediato.'
                 : flow
-                  ? 'Se abrirá la página de pago de Flow en otra pestaña. Elija PagoEfectivo para mostrar el QR con el monto: el cliente lo escanea con Yape y confirma. También puede pagar con banca móvil o en un agente con el código CIP. El pago se confirma solo cuando Flow lo notifica.'
+                  ? 'Se abrirá la página de pago de Flow en otra pestaña con el QR: el cliente lo escanea con Yape, Plin o su banca móvil y confirma el pago. El pago se confirma solo cuando Flow lo notifica.'
                   : enLinea
                     ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
                     : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
@@ -554,9 +554,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             <p className="tarjeta-eyebrow">{EMPRESA}</p>
             <h2>Cobro de {PEN.format(orden.monto)}</h2>
             <ol>
-              <li>En la pestaña de Flow, elija <strong>PagoEfectivo</strong> (o billeteras).</li>
-              <li>El cliente escanea el QR con Yape, revisa el monto y le da a <strong>Yapear</strong>.</li>
-              <li>También puede pagar con el código CIP en su banca móvil (pago de servicios) o en un agente.</li>
+              <li>En la pestaña de Flow se muestra el <strong>QR</strong> de pago. Si Flow pide elegir un medio, elija el QR interoperable (o PagoEfectivo).</li>
+              <li>El cliente escanea el QR con Yape, Plin o la app de su banco, revisa el monto y confirma el pago.</li>
+              <li>Con PagoEfectivo también puede pagar con el código CIP en su banca móvil (pago de servicios) o en un agente.</li>
             </ol>
             <p className="cargando" aria-live="polite">
               Estado: {orden.estado === 'PENDIENTE' ? 'esperando el pago…' : orden.estado}

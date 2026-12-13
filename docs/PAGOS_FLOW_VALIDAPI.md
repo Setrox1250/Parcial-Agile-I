@@ -37,7 +37,7 @@ Transferencia: POST /pagos (TRANSFERENCIA, pendiente) -> POST /validar-voucher {
 2. Medios de pago -> Editar datos -> activar **QR interoperable** (y PagoEfectivo) -> Guardar -> código de seguridad del correo.
 3. Integraciones -> Integración por API: copiar ApiKey y SecretKey **antes** de enviar documentos a revisión (durante la revisión el panel puede responder 403).
 4. Pruebas sin dinero: crear otra cuenta en https://sandbox.flow.cl y usar `FLOW_API_URL=https://sandbox.flow.cl/api`.
-5. Opcional: anotar el código del medio PagoEfectivo en el panel y ponerlo en `FLOW_PAYMENT_METHOD` para saltar la pantalla de selección.
+5. `FLOW_PAYMENT_METHOD=169` (QR interoperable, código que muestra el panel de Flow) abre la página de pago con el QR directo. Con `9` (todos los medios) Flow muestra primero la pantalla para elegir medio; con un solo medio fijado, el cliente no puede elegir otro (p. ej. PagoEfectivo con CIP).
 
 ### 2. ValidApi
 1. Registrarse en https://apivalidape.com (S/ 5 de saldo inicial; S/ 0,15 por validación).
@@ -68,7 +68,7 @@ confirmación del usuario.
 ### 4. Secretos y despliegue
 ```bash
 supabase secrets set FLOW_API_KEY=... FLOW_SECRET_KEY=... FLOW_API_URL=https://www.flow.cl/api \
-  FLOW_PAYMENT_METHOD=9 FRONTEND_URL=https://parcial-agile-i.svalverdec07.workers.dev
+  FLOW_PAYMENT_METHOD=169 FRONTEND_URL=https://parcial-agile-i.svalverdec07.workers.dev
 supabase secrets set VALIDAPI_API_KEY=vapi_...
 # al aprobarse cada configuración:
 supabase secrets set VALIDAPI_CONFIG_BCP=... VALIDAPI_MODEL_BCP=...
