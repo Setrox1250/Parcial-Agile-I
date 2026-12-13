@@ -116,7 +116,12 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                       <td><strong>{soles(f.totalAdeudado)}</strong></td>
                       <td className="cartera-acciones">
                         {puedeCobrar(f, modo) && (
-                          <button type="button" className="btn" onClick={() => onCobrar(f)}>
+                          <button
+                            type="button"
+                            className="btn"
+                            aria-label={`Cobrar cuota ${f.numero} de ${f.prestatario?.nombre ?? 'cliente'}`}
+                            onClick={() => onCobrar(f)}
+                          >
                             Cobrar
                           </button>
                         )}

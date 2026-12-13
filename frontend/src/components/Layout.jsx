@@ -12,7 +12,6 @@ const ICONOS = {
   '/identidad': 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
   '/empresa': 'M4 21V5l8-2v18M12 8h8v13M4 21h16M8 8h1M8 12h1M8 16h1M16 12h1M16 16h1',
   '/consulta': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
-  '/cartera': 'M4 6h16M4 12h16M4 18h10',
   '/desembolsos': 'M7 17 17 7M9 7h8v8',
   '/cobranzas': 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 0V6a2 2 0 0 1 2-2h12M16 14h2',
   '/mora': 'M12 4 2.5 20h19L12 4Zm0 6v5m0 3h.01',
@@ -27,7 +26,7 @@ const ICONOS = {
 function Icono({ nombre }) {
   return (
     <svg className="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={ICONOS[nombre] ?? ICONOS['/cartera']} />
+      <path d={ICONOS[nombre] ?? ICONOS['/inicio']} />
     </svg>
   )
 }
@@ -47,7 +46,6 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
-        { a: '/cartera', texto: 'Cartera' },
         { a: '/desembolsos', texto: 'Desembolsos' },
         { a: '/cobranzas', texto: 'Cobranza' },
         { a: '/mora', texto: 'Mora' },
@@ -77,7 +75,6 @@ const MENU = {
       items: [
         { a: '/caja', texto: 'Mi caja' },
         { a: '/reposiciones', texto: 'Reposiciones' },
-        { a: '/cartera', texto: 'Cartera' },
         { a: '/desembolsos', texto: 'Desembolsos' },
         { a: '/cobranzas', texto: 'Cobranza' },
         { a: '/mora', texto: 'Mora' },

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ProtectedRoute, RequireRole } from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import Inicio from './pages/Inicio'
@@ -9,7 +9,6 @@ import EmpresaPage from './pages/empresa/EmpresaPage'
 import ConsultaPage from './pages/consulta/ConsultaPage'
 import DesembolsosPage from './pages/desembolsos/DesembolsosPage'
 import CobranzasPage from './pages/cobranzas/CobranzasPage'
-import CarteraPage from './pages/cartera/CarteraPage'
 import ComprobantePage from './pages/documentos/ComprobantePage'
 import ContratoPage from './pages/documentos/ContratoPage'
 import MoraPage from './pages/mora/MoraPage'
@@ -18,6 +17,11 @@ import CajaPage from './pages/caja/CajaPage'
 import ReposicionesPage from './pages/caja/ReposicionesPage'
 import './App.css'
 import './tema.css'
+
+function CarteraARedireccion() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/inicio', search }} replace />
+}
 
 function App() {
   return (
@@ -58,14 +62,8 @@ function App() {
               </RequireRole>
             }
           />
-          <Route
-            path="/cartera"
-            element={
-              <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
-                <CarteraPage />
-              </RequireRole>
-            }
-          />
+          {/* Cartera se fusionó con la búsqueda de Inicio; se conservan los enlaces viejos con su ?q=. */}
+          <Route path="/cartera" element={<CarteraARedireccion />} />
           <Route
             path="/comprobantes/:pagoId"
             element={

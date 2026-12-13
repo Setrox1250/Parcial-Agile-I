@@ -9,7 +9,14 @@ export default function Inicio() {
   const { usuario } = useAuth()
   const puedeGestionarCartera = ['ADMIN', 'SUPERVISOR_FINANCIERO'].includes(usuario.rol)
   const [params, setParams] = useSearchParams()
-  const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '')
+  const qUrl = params.get('q') ?? ''
+  const [busqueda, setBusqueda] = useState(qUrl)
+  // La caja sigue a la URL (Volver a mis cuotas, botón Atrás): ajuste durante el render.
+  const [qPrevia, setQPrevia] = useState(qUrl)
+  if (qUrl !== qPrevia) {
+    setQPrevia(qUrl)
+    setBusqueda(qUrl)
+  }
   const [ayuda, setAyuda] = useState(false)
 
   function buscar(e) {
@@ -20,7 +27,9 @@ export default function Inicio() {
       return
     }
     setAyuda(false)
-    setParams({ q })
+    const siguiente = new URLSearchParams(params)
+    siguiente.set('q', q)
+    setParams(siguiente)
   }
 
   return (
