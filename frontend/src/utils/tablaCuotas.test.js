@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {
   ETIQUETAS,
   etiquetaDe,
+  etiquetaTexto,
+  puedeCobrar,
+  etiquetasVisibles,
   fusionarCuotas,
   contarPorSemaforo,
   filtrarPorSemaforo,
@@ -138,4 +141,27 @@ test('secuencia: cada secuencia es independiente', () => {
   const n = b.siguiente()
   a.siguiente()
   assert.equal(b.esVigente(n), true)
+})
+
+test('etiquetaTexto: texto de cada etiqueta de préstamo en los resultados', () => {
+  assert.equal(etiquetaTexto('PAGADA'), 'Pagada')
+  assert.equal(etiquetaTexto('JUDICIAL'), 'Judicial')
+  assert.equal(etiquetaTexto('OTRA_SUCURSAL'), 'Otra sucursal')
+  assert.equal(etiquetaTexto('DESCONOCIDA'), 'DESCONOCIDA')
+})
+
+test('puedeCobrar: en cuotas se oculta en NEGRO; en resultados manda cobrable', () => {
+  assert.equal(puedeCobrar(fila('a', 'ROJO'), 'cuotas'), true)
+  assert.equal(puedeCobrar(fila('a', null), 'cuotas'), true)
+  assert.equal(puedeCobrar(fila('a', 'NEGRO'), 'cuotas'), false)
+  assert.equal(puedeCobrar(fila('a', 'ROJO', { cobrable: true }), 'resultados'), true)
+  assert.equal(puedeCobrar(fila('a', 'ROJO', { cobrable: false }), 'resultados'), false)
+  assert.equal(puedeCobrar(fila('a', 'ROJO'), 'resultados'), false)
+})
+
+test('etiquetasVisibles: textos de las etiquetas sin repetir el chip "Pagada"', () => {
+  assert.deepEqual(etiquetasVisibles(fila('a', 'ROJO', { etiquetas: ['JUDICIAL', 'OTRA_SUCURSAL'] })), ['Judicial', 'Otra sucursal'])
+  assert.deepEqual(etiquetasVisibles(fila('a', 'NEGRO', { etiquetas: ['PAGADA'] })), [])
+  assert.deepEqual(etiquetasVisibles(fila('a', 'NEGRO', { etiquetas: ['PAGADA', 'OTRA_SUCURSAL'] })), ['Otra sucursal'])
+  assert.deepEqual(etiquetasVisibles(fila('a', 'ROJO')), [])
 })

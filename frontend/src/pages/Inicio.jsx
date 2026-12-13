@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import CuotasPorCobrar from '../components/cuotas/CuotasPorCobrar.jsx'
 
 const MIN_BUSQUEDA = 3
@@ -8,8 +8,8 @@ const MIN_BUSQUEDA = 3
 export default function Inicio() {
   const { usuario } = useAuth()
   const puedeGestionarCartera = ['ADMIN', 'SUPERVISOR_FINANCIERO'].includes(usuario.rol)
-  const navegar = useNavigate()
-  const [busqueda, setBusqueda] = useState('')
+  const [params, setParams] = useSearchParams()
+  const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '')
   const [ayuda, setAyuda] = useState(false)
 
   function buscar(e) {
@@ -20,7 +20,7 @@ export default function Inicio() {
       return
     }
     setAyuda(false)
-    navegar(`/cartera?q=${encodeURIComponent(q)}`)
+    setParams({ q })
   }
 
   return (

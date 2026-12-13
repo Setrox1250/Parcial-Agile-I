@@ -2,6 +2,8 @@ import { llamarFuncion } from './supabase.js'
 
 // Cuotas por cobrar de la sucursal (tabla de Inicio).
 //   listarCuotas()          → { ok: true, data: { hoy, filas, truncado? } } | { ok: false, error }
+//   buscarCuotas(texto)     → igual que listarCuotas, con todas las cuotas del cliente (cualquier sucursal/estado);
+//                             la fila añade estadoPrestamo, etiquetas, cobrable y semaforo puede ser 'NEGRO'
 //   verificarCuotas([ids])  → { ok: true, data: { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] } }
 // fila: { cuotaId, prestamoId, numero, prestatario: { tipo, documento, nombre }, sucursal,
 //         vencimiento, saldo, mora, totalAdeudado, diasAtraso,
@@ -25,6 +27,16 @@ export async function listarCuotas() {
     return INESPERADA
   } catch (error) {
     return errorDe(error, 'No se pudieron cargar las cuotas.')
+  }
+}
+
+export async function buscarCuotas(texto) {
+  try {
+    const cuerpo = await llamarFuncion('cuotas', { path: `?q=${encodeURIComponent(texto)}` })
+    if (Array.isArray(cuerpo?.filas)) return { ok: true, data: cuerpo }
+    return INESPERADA
+  } catch (error) {
+    return errorDe(error, 'No se pudo buscar las cuotas.')
   }
 }
 

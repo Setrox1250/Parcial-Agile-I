@@ -13,6 +13,31 @@ export function etiquetaDe(semaforo) {
   return Object.hasOwn(ETIQUETAS, semaforo) ? ETIQUETAS[semaforo] : SIN_COLOR
 }
 
+const ETIQUETAS_PRESTAMO = {
+  PAGADA: 'Pagada',
+  JUDICIAL: 'Judicial',
+  OTRA_SUCURSAL: 'Otra sucursal',
+}
+
+// Texto de las etiquetas de préstamo que devuelve la búsqueda de cuotas.
+export function etiquetaTexto(etiqueta) {
+  return Object.hasOwn(ETIQUETAS_PRESTAMO, etiqueta) ? ETIQUETAS_PRESTAMO[etiqueta] : etiqueta
+}
+
+// Textos de las etiquetas de la fila; "Pagada" se omite si el chip de estado
+// ya dice "Pagada" (fila NEGRO).
+export function etiquetasVisibles(fila) {
+  return (fila.etiquetas ?? [])
+    .filter((e) => !(e === 'PAGADA' && fila.semaforo === 'NEGRO'))
+    .map(etiquetaTexto)
+}
+
+// "Cobrar" en la tabla de cuotas se oculta en las pagadas (NEGRO); en los
+// resultados de búsqueda solo se ofrece si el servidor marcó la fila cobrable.
+export function puedeCobrar(fila, modo) {
+  return modo === 'resultados' ? fila.cobrable === true : fila.semaforo !== 'NEGRO'
+}
+
 function aNegro(fila) {
   return { ...fila, semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0 }
 }

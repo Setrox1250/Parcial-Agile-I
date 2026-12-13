@@ -1,2 +1,20 @@
 .cuotas-tabla > h2 { margin: 0 0 .75rem; }
 .cuotas-tabla > .aviso { margin-bottom: 1rem; }
+.cuotas-etiqueta {
+  display: inline-block;
+  margin: .25rem .25rem 0 0;
+  padding: .1rem .5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.cuotas-resultados-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+.cuotas-resultados-cabecera h2 { margin: 0; }
