@@ -70,3 +70,15 @@ export function semaforoBusqueda({ vencimiento, totalAdeudado, hoy }) {
   if (Number(totalAdeudado) <= UMBRAL) return 'NEGRO';
   return semaforoCuota({ vencimiento, hoy });
 }
+
+// Orden y tope de la búsqueda: primero las filas con deuda (compararCuotas), luego las
+// pagadas (NEGRO) por vencimiento; empate final por cuotaId para que el corte sea estable.
+export function ordenarBusqueda(filas, tope) {
+  const porId = (a, b) => (a.cuotaId < b.cuotaId ? -1 : a.cuotaId > b.cuotaId ? 1 : 0);
+  const conDeuda = filas.filter((f) => f.semaforo !== 'NEGRO')
+    .sort((a, b) => compararCuotas(a, b) || porId(a, b));
+  const pagadas = filas.filter((f) => f.semaforo === 'NEGRO').sort((a, b) =>
+    (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0) || porId(a, b));
+  const todas = [...conDeuda, ...pagadas];
+  return { filas: todas.slice(0, tope), truncado: todas.length > tope };
+}

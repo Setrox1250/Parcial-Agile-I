@@ -1,7 +1,20 @@
 // Búsqueda de prestatarios por DNI, RUC o palabras del nombre (cualquier sucursal).
-// Es una COPIA de `buscarPrestatarios` de `cartera/index.js`: ese archivo llama a
-// Deno.serve y no se puede importar. Si cambia allí, cambiar aquí también.
+// Es una COPIA de `buscarPrestatarios` de `cartera/index.js` (ese archivo llama a
+// Deno.serve y no se puede importar), con una diferencia: las palabras del nombre se
+// limpian con `palabrasNombre`, que además quita `_` (comodín de LIKE) y descarta
+// lo que quede vacío, para que un texto de solo comodines no coincida con cualquiera.
 import { palabrasBusqueda } from "../cartera/logica.js";
+
+// Palabras del nombre sin comodines de LIKE ni caracteres que alteren el filtro .or()
+// de PostgREST. Vacío si no queda ninguna.
+export function palabrasNombre(texto) {
+  return palabrasBusqueda(String(texto ?? "").replace(/[%_*\\,()]/g, " ").replace(/\s+/g, " ").trim());
+}
+
+// Un nombre es buscable si tras limpiarlo quedan al menos 3 letras en total.
+export function nombreBuscable(texto) {
+  return palabrasNombre(texto).join("").length >= 3;
+}
 
 // IDs de prestatarios que coinciden con la búsqueda (resultado de `parseBusqueda`).
 export async function buscarPrestatarios(admin, busqueda) {
@@ -19,7 +32,7 @@ export async function buscarPrestatarios(admin, busqueda) {
   // encuentra aunque nombres y apellidos estén en columnas distintas.
   let personas = admin.from("personas_naturales").select("prestatario_id");
   let empresas = admin.from("empresas").select("prestatario_id");
-  for (const palabra of palabrasBusqueda(busqueda.texto)) {
+  for (const palabra of palabrasNombre(busqueda.texto)) {
     const t = `%${palabra}%`;
     personas = personas.or(`nombres.ilike.${t},apellido_paterno.ilike.${t},apellido_materno.ilike.${t}`);
     empresas = empresas.ilike("razon_social", t);

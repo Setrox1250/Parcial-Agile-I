@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -99,4 +99,37 @@ Deno.test('semáforo de la búsqueda: negro si no hay deuda', () => {
   assertEquals(s('2026-12-16', 30), 'AMARILLO');
   assertEquals(s('2026-12-18', 30), 'VERDE');
   assertEquals(s('2027-03-01', 30), null, 'futura lejana con deuda');
+});
+
+Deno.test('orden de la búsqueda: con deuda primero, pagadas al final por vencimiento', () => {
+  const f = (cuotaId, semaforo, vencimiento, diasAtraso = 0) => ({ cuotaId, semaforo, vencimiento, diasAtraso });
+  const filas = [
+    f('p2', 'NEGRO', '2026-10-01'), f('v1', 'VERDE', '2026-12-18'), f('p1', 'NEGRO', '2026-09-01'),
+    f('r2', 'ROJO', '2026-12-10', 6), f('r1', 'ROJO', '2026-11-10', 36), f('a1', 'AMARILLO', '2026-12-16'),
+    f('n1', null, '2027-03-01'),
+  ];
+  const { filas: orden, truncado } = ordenarBusqueda(filas, 200);
+  assertEquals(orden.map((x) => x.cuotaId), ['r1', 'r2', 'a1', 'v1', 'n1', 'p1', 'p2']);
+  assertEquals(truncado, false);
+});
+
+Deno.test('orden de la búsqueda: empates por cuotaId', () => {
+  const filas = ['c', 'a', 'b'].map((cuotaId) => ({ cuotaId, semaforo: 'ROJO', vencimiento: '2026-12-01', diasAtraso: 15 }));
+  const negras = ['z', 'y'].map((cuotaId) => ({ cuotaId, semaforo: 'NEGRO', vencimiento: '2026-01-01', diasAtraso: 0 }));
+  assertEquals(ordenarBusqueda([...negras, ...filas], 10).filas.map((x) => x.cuotaId), ['a', 'b', 'c', 'y', 'z']);
+});
+
+Deno.test('tope de la búsqueda: corta primero las pagadas y marca truncado', () => {
+  const rojas = Array.from({ length: 150 }, (_, i) => ({
+    cuotaId: `r${String(i).padStart(3, '0')}`, semaforo: 'ROJO', vencimiento: '2026-12-01', diasAtraso: 15,
+  }));
+  const negras = Array.from({ length: 100 }, (_, i) => ({
+    cuotaId: `n${String(i).padStart(3, '0')}`, semaforo: 'NEGRO', vencimiento: '2026-01-01', diasAtraso: 0,
+  }));
+  const r = ordenarBusqueda([...negras, ...rojas], 200);
+  assertEquals(r.filas.length, 200);
+  assertEquals(r.truncado, true);
+  assertEquals(r.filas.filter((x) => x.semaforo === 'ROJO').length, 150);
+  assertEquals(ordenarBusqueda([...negras.slice(0, 50), ...rojas], 200).truncado, false, 'justo 200 no trunca');
+  assertEquals(ordenarBusqueda([...negras.slice(0, 50), ...rojas], 200).filas.length, 200);
 });

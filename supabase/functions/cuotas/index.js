@@ -5,7 +5,9 @@
 //                                     con vencimiento <= mayor entre fin de mes y fin de semana.
 //   GET /cuotas?q=<texto>          -> { hoy, filas, truncado? }: cuotas de los clientes que coinciden
 //                                     (DNI, RUC o nombre) en cualquier sucursal y estado de préstamo,
-//                                     con estadoPrestamo, etiquetas y cobrable. Máximo 200 filas.
+//                                     con estadoPrestamo, etiquetas y cobrable. Máximo 200 filas
+//                                     y, por nombre, 30 clientes (truncado: true si hay más).
+//                                     No incluye préstamos PENDIENTE_DESEMBOLSO ni ANULADO_SIN_DESEMBOLSO.
 //   GET /cuotas?verificar=<id>,... -> { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] }
 //                                     para confirmar con el servidor qué cuotas quedaron pagadas.
 //
@@ -14,11 +16,11 @@ import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
-import { buscarPrestatarios } from "../_shared/busqueda.js";
+import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
   limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -27,6 +29,9 @@ const TAMANO_PAGINA = 1000;
 const TAMANO_LOTE = 100; // ids por consulta .in() / rpc, para no exceder el largo de la URL
 const MAX_VERIFICAR = 50;
 const TOPE_BUSQUEDA = 200;
+const TOPE_CLIENTES_NOMBRE = 30; // clientes máximos en una búsqueda por nombre
+// Préstamos cuyo dinero nunca se entregó: sus cuotas no son deuda y no se buscan.
+const ESTADOS_SIN_DESEMBOLSO = "(PENDIENTE_DESEMBOLSO,ANULADO_SIN_DESEMBOLSO)";
 const UMBRAL_PAGADA = 0.005;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -141,14 +146,19 @@ async function listar(admin, perfil, hoy) {
 // Cuotas de los clientes que coinciden con la búsqueda: cualquier sucursal y estado de
 // préstamo. Las de préstamos judiciales se muestran pero no son cobrables.
 async function buscar(admin, perfil, busqueda, hoy) {
-  const prestatarios = [...new Set(await buscarPrestatarios(admin, busqueda))];
+  let prestatarios = [...new Set(await buscarPrestatarios(admin, busqueda))];
   if (prestatarios.length === 0) return { filas: [], truncado: false };
+  // Una búsqueda por nombre puede coincidir con cientos de clientes: se atienden pocos.
+  const porNombre = !busqueda.dni && !busqueda.ruc;
+  const clientesTruncado = porNombre && prestatarios.length > TOPE_CLIENTES_NOMBRE;
+  if (clientesTruncado) prestatarios = prestatarios.sort().slice(0, TOPE_CLIENTES_NOMBRE);
 
   const cuotas = [];
   for (const lote of lotes(prestatarios)) {
     for (let desde = 0; ; desde += TAMANO_PAGINA) {
       const { data, error } = await admin.from("cuotas").select(SELECT_CUOTA)
         .in("prestamos.prestatario_id", lote)
+        .not("prestamos.estado", "in", ESTADOS_SIN_DESEMBOLSO)
         .order("vencimiento").order("id")
         .range(desde, desde + TAMANO_PAGINA - 1);
       if (error) throw new Error(`cuotas: ${error.message}`);
@@ -177,7 +187,7 @@ async function buscar(admin, perfil, busqueda, hoy) {
       saldo: m.saldo,
       mora: m.mora,
       totalAdeudado: m.totalAdeudado,
-      diasAtraso: c.vencimiento < hoy ? diasEntre(c.vencimiento, hoy) : 0,
+      diasAtraso: c.vencimiento < hoy && m.totalAdeudado > UMBRAL_PAGADA ? diasEntre(c.vencimiento, hoy) : 0,
       semaforo: semaforoBusqueda({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy }),
       estadoPrestamo,
       etiquetas: etiquetasCuota({ estadoPrestamo, judicial, otraSucursal, totalAdeudado: m.totalAdeudado }),
@@ -185,13 +195,8 @@ async function buscar(admin, perfil, busqueda, hoy) {
     };
   });
 
-  // Las que se pueden cobrar o tienen deuda primero (compararCuotas); las pagadas
-  // (NEGRO) al final por vencimiento.
-  const conDeuda = filas.filter((f) => f.semaforo !== "NEGRO").sort(compararCuotas);
-  const pagadas = filas.filter((f) => f.semaforo === "NEGRO")
-    .sort((a, b) => (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0));
-  const todas = [...conDeuda, ...pagadas];
-  return { filas: todas.slice(0, TOPE_BUSQUEDA), truncado: todas.length > TOPE_BUSQUEDA };
+  const ordenadas = ordenarBusqueda(filas, TOPE_BUSQUEDA);
+  return { filas: ordenadas.filas, truncado: ordenadas.truncado || clientesTruncado };
 }
 
 async function verificar(admin, ids, hoy) {
@@ -239,6 +244,10 @@ Deno.serve(async (req) => {
     busqueda = parseBusqueda(params.get("q"));
     if (busqueda.error) return errorResponse(busqueda.error, 400, "VALIDATION_ERROR");
     if (busqueda.vacio) return errorResponse("Escriba qué buscar", 400, "VALIDATION_ERROR");
+    // Un texto de solo comodines o signos pasa el largo mínimo pero queda vacío al limpiarlo.
+    if (!busqueda.dni && !busqueda.ruc && !nombreBuscable(busqueda.texto)) {
+      return errorResponse("Escriba al menos 3 letras o un documento válido.", 400, "VALIDATION_ERROR");
+    }
   }
 
   const admin = createAdminClient();
