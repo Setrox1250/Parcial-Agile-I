@@ -8,12 +8,18 @@
 // configuración aprobada en ValidApi. Otro banco, o un canal sin configuración,
 // responde 409 VALIDACION_MANUAL: el cajero confirma el abono a mano.
 //
-// Solo para pagos PENDIENTE_VERIFICACION de la sucursal de la sesión. Según el
-// resultado de ValidApi:
-//   valid               -> verificar_pago CONFIRMAR (imputa y emite comprobante)
-//   invalid | duplicate -> verificar_pago RECHAZAR
+// Solo para pagos PENDIENTE_VERIFICACION que el usuario puede ver: los de su
+// sucursal, los del préstamo (aunque sea de otra sucursal; el lineamiento del
+// profesor permite cobrar entre sucursales) o los que él mismo registró.
+// Según el resultado de ValidApi:
+//   valid               -> confirma el pago (imputa y emite comprobante)
+//   invalid | duplicate -> rechaza el pago
 //   suspicious          -> queda pendiente para verificación manual
-// La imagen no se guarda; la respuesta del proveedor queda en validaciones_voucher.
+// La confirmación automática usa `confirmar_pago_voucher`, que no aplica la
+// regla «quien registra no confirma»: la valida un tercero (ValidApi), no el
+// cajero. El rechazo mantiene `verificar_pago` (rechazar sí lo puede hacer el
+// registrante). La imagen no se guarda; la respuesta del proveedor queda en
+// validaciones_voucher.
 //
 // Secretos: VALIDAPI_API_KEY y, por canal, el configId aprobado y el modelKey
 // (GET https://apivalidape.com/api/v1/voucher/models):
@@ -22,9 +28,10 @@
 //   VALIDAPI_CONFIG_YAPE (+ VALIDAPI_MODEL_YAPE, por defecto "yape")
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
-import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
+import { puedeVerPago, sucursalDelRegistrante } from "../_shared/permisos_pago.js";
 import {
   accionPorResultado,
   configValidApi,
@@ -58,13 +65,20 @@ async function validar(admin, perfil, body, correlacion) {
 
   const { data: pago, error: errorLectura } = await admin
     .from("pagos")
-    .select("id, monto, medio, referencia, estado, prestamos!inner(sucursal_id)")
+    .select("id, monto, medio, referencia, estado, registra, prestamos!inner(sucursal_id)")
     .eq("id", pagoId)
     .maybeSingle();
   if (errorLectura) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
   if (!pago) return errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE");
-  const errorSucursal = assertSucursalPropia(perfil, pago.prestamos?.sucursal_id);
-  if (errorSucursal) return errorSucursal;
+  const registrante = await sucursalDelRegistrante(admin, pago.registra);
+  if (registrante.error) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
+  if (!puedeVerPago(perfil, {
+    sucursalPrestamo: pago.prestamos?.sucursal_id ?? null,
+    sucursalRegistrante: registrante.sucursal,
+    registra: pago.registra ?? null,
+  })) {
+    return errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH");
+  }
   if (pago.estado !== "PENDIENTE_VERIFICACION") {
     return errorResponse("El pago ya no está pendiente de verificación", 409, "ESTADO_NO_VERIFICABLE", { estado: pago.estado });
   }
@@ -90,11 +104,14 @@ async function validar(admin, perfil, body, correlacion) {
   let estadoPago = pago.estado;
   let motivo = null;
   if (accion !== "REVISION_MANUAL") {
-    const { data, error } = await admin.rpc("verificar_pago", {
-      p_pago_id: pago.id,
-      p_accion: accion,
-      p_confirma: perfil.auth_user_id,
-    });
+    // La confirmación automática no la hace el cajero: usa la función que
+    // permite validar aunque quien subió el voucher sea el registrante.
+    const { data, error } = await admin.rpc(
+      accion === "CONFIRMAR" ? "confirmar_pago_voucher" : "verificar_pago",
+      accion === "CONFIRMAR"
+        ? { p_pago_id: pago.id, p_solicita: perfil.auth_user_id }
+        : { p_pago_id: pago.id, p_accion: accion, p_confirma: perfil.auth_user_id },
+    );
     if (error || !data) return errorResponse("No se pudo actualizar el pago", 500, "INTERNAL_ERROR");
     if (data.ok) estadoPago = data.estado;
     else motivo = data.motivo ?? "NO_ACTUALIZADO";

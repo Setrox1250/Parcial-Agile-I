@@ -48,7 +48,23 @@ Transferencia: POST /pagos (TRANSFERENCIA, pendiente) -> POST /validar-voucher {
 3. Esperar la aprobación y copiar el `configId` de cada una.
 4. Consultar los modelos: `curl -H "X-API-Key: vapi_..." https://apivalidape.com/api/v1/voucher/models` y anotar el `modelKey` de BCP, Interbank y Yape.
 
-### 3. Secretos y despliegue
+### 3. Migraciones (aplicar antes de desplegar)
+El workflow de CI **no** aplica migraciones. Antes de desplegar hay que correr
+`supabase db push` (o `supabase db push --include-all` si la historia local tiene
+versiones que no están en el remoto) con este orden:
+
+| Versión | Contenido |
+|---|---|
+| `20261211100000_flow_validapi.sql` | Tablas `ordenes_pasarela` y `validaciones_voucher`, índice de referencia única por medio. No redefine `registrar_pago`. |
+| `20261212100000_mora_compuesta.sql` | Mora compuesta diaria (rama `feat/mora-compuesta`). Compatible y va **entre** 111 y 1211. |
+| `20261212110000_caja_pago_entre_sucursales.sql` | Cobro en efectivo de un préstamo de otra sucursal: movimiento en la caja del cobrador. |
+| `20261212120000_voucher_confirmacion_automatica.sql` | `confirmar_pago_voucher`: ValidApi confirma el pago aunque el voucher lo haya subido el registrante (no aplica R2 porque no lo confirma el cajero). |
+
+La migración `20261212100000` pertenece a `feat/mora-compuesta`; si esa rama aún no
+está fusionada, `db push` solo aplica 111 → 1211 → 1212 y no hay conflicto. No
+apliques estas migraciones contra producción sin respaldo y confirmación del usuario.
+
+### 4. Secretos y despliegue
 ```bash
 supabase secrets set FLOW_API_KEY=... FLOW_SECRET_KEY=... FLOW_API_URL=https://www.flow.cl/api \
   FLOW_PAYMENT_METHOD=9 FRONTEND_URL=https://parcial-agile-i.svalverdec07.workers.dev
@@ -56,7 +72,7 @@ supabase secrets set VALIDAPI_API_KEY=vapi_...
 # al aprobarse cada configuración:
 supabase secrets set VALIDAPI_CONFIG_BCP=... VALIDAPI_MODEL_BCP=...
 supabase secrets set VALIDAPI_CONFIG_INTERBANK=... VALIDAPI_MODEL_INTERBANK=...
-supabase db push            # aplica 20261211100000_flow_validapi.sql (el workflow no aplica migraciones)
+supabase db push            # aplica 20261211100000, 20261212110000 y 20261212120000 (el workflow no aplica migraciones)
 supabase functions deploy pasarela flow-confirmacion validar-voucher pagos
 ```
 Frontend (Cloudflare): `VITE_NOMBRE_EMPRESA`, `VITE_TITULAR_RECEPTOR`, `VITE_BANCO_RECEPTOR`, `VITE_CCI_RECEPTOR`.
@@ -70,6 +86,12 @@ Frontend (Cloudflare): `VITE_NOMBRE_EMPRESA`, `VITE_TITULAR_RECEPTOR`, `VITE_BAN
 - Un número de operación vigente no puede repetirse por medio (`REFERENCIA_DUPLICADA`).
 - La imagen del voucher no se guarda; la respuesta de ValidApi queda en `validaciones_voucher` con el canal y el `configId` usados.
 - Un canal sin configuración aprobada no bloquea el cobro: el pago queda pendiente y se confirma a mano.
+- Cuando ValidApi devuelve `valid`, el pago pasa a `CONFIRMADO` automáticamente
+  (`confirmar_pago_voucher`), sin esperar a otro cajero. La regla «quien registra no
+  confirma» se mantiene solo para la confirmación manual.
+- Se puede cobrar el préstamo de otra sucursal (lineamiento del profesor, dic-2026).
+  En pasarela/Flow no se exige que el préstamo sea de la sucursal del cobrador; el
+  cobro en efectivo de otra sucursal deja el movimiento en la caja del cobrador.
 
 ## Pruebas
 - Unitarias: `deno test supabase/functions/_shared/flow.test.js supabase/functions/_shared/validapi.test.js`.

@@ -1,11 +1,14 @@
 // Cobro en línea, separado de index.js para poder probarlo sin red ni base real.
 //
-// Orden para no perder dinero: (1) validar préstamo, sucursal y que el monto no
-// supere saldo + mora; (2) crear el cargo; (3) registrar el pago con una clave de
+// Orden para no perder dinero: (1) validar préstamo y que el monto no supere
+// saldo + mora; (2) crear el cargo; (3) registrar el pago con una clave de
 // idempotencia del intento. Si (3) falla tras cobrar, se intenta reembolsar y se
 // informa el id del cargo para conciliación manual.
+//
+// Se puede cobrar el préstamo de otra sucursal (lineamiento del profesor,
+// dic-2026): el cobro en línea se imputa al préstamo, sin depender de la caja
+// física del cobrador.
 import { json, errorResponse } from "../_shared/response.js";
-import { assertSucursalPropia } from "../_shared/auth.js";
 import { auditar } from "../_shared/auditoria.js";
 import { parseCobro } from "./proveedores.js";
 
@@ -22,8 +25,6 @@ export async function cobrar(admin, perfil, body, correlacion, { disponibles, en
     .from("prestamos").select("id, sucursal_id, estado").eq("id", datos.prestamoId).maybeSingle();
   if (errorLectura) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
   if (!prestamo) return errorResponse("Préstamo no encontrado", 404, "PRESTAMO_INEXISTENTE");
-  const errorSucursal = assertSucursalPropia(perfil, prestamo.sucursal_id);
-  if (errorSucursal) return errorSucursal;
   if (prestamo.estado !== "ACTIVO") {
     return errorResponse("Solo se cobra un préstamo desembolsado (ACTIVO)", 409, "PRESTAMO_NO_ACTIVO");
   }

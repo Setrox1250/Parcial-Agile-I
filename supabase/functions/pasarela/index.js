@@ -23,7 +23,7 @@
 // Las llaves secretas nunca salen de aquí.
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
-import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
 import { configFlow, crearOrden, parseOrdenFlow } from "../_shared/flow.js";
@@ -46,8 +46,6 @@ async function crearOrdenFlow(admin, perfil, body, correlacion) {
     .from("prestamos").select("id, sucursal_id, estado").eq("id", datos.prestamoId).maybeSingle();
   if (errorLectura) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
   if (!prestamo) return errorResponse("Préstamo no encontrado", 404, "PRESTAMO_INEXISTENTE");
-  const errorSucursal = assertSucursalPropia(perfil, prestamo.sucursal_id);
-  if (errorSucursal) return errorSucursal;
   if (prestamo.estado !== "ACTIVO") {
     return errorResponse("Solo se cobra un préstamo desembolsado (ACTIVO)", 409, "PRESTAMO_NO_ACTIVO");
   }
@@ -119,14 +117,12 @@ async function crearOrdenFlow(admin, perfil, body, correlacion) {
   return json({ orden: formatearOrden(lista), idempotente: false }, 201);
 }
 
-async function estadoOrdenFlow(admin, perfil, ordenId, correlacion) {
+async function estadoOrdenFlow(admin, ordenId, correlacion) {
   if (!UUID_RE.test(ordenId)) return errorResponse("Identificador de orden inválido", 400, "VALIDATION_ERROR");
   const { data: orden, error } = await admin
     .from("ordenes_pasarela").select(SELECT_ORDEN).eq("id", ordenId).maybeSingle();
   if (error) return errorResponse("No se pudo leer la orden", 500, "INTERNAL_ERROR");
   if (!orden) return errorResponse("Orden no encontrada", 404, "ORDEN_INEXISTENTE");
-  const errorSucursal = assertSucursalPropia(perfil, orden.sucursal_id);
-  if (errorSucursal) return errorSucursal;
 
   const config = configFlow(Deno.env);
   const actual = config ? await sincronizarOrden(admin, config, orden, { correlacion }) : orden;
@@ -144,7 +140,7 @@ Deno.serve(async (req) => {
 
   if (req.method === "GET") {
     const ordenId = new URL(req.url).searchParams.get("orden");
-    if (ordenId) return estadoOrdenFlow(createAdminClient(), perfil, ordenId, obtenerCorrelacion(req));
+    if (ordenId) return estadoOrdenFlow(createAdminClient(), ordenId, obtenerCorrelacion(req));
     const proveedores = proveedoresDisponibles(env).map((p) => ({
       id: p.id, nombre: p.nombre, metodos: p.metodos,
       publicKey: p.publicaEnv ? env(p.publicaEnv) : null,

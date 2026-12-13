@@ -97,11 +97,19 @@ Mercado Pago es la principal (tarjeta y Yape en línea) y Culqi queda de respald
 (solo tarjeta). Efectivo, Yape con número de operación y transferencia no
 dependen de ninguna pasarela.
 
+Además, para clientes sin RUC se integran **Flow Perú** (QR interoperable de Yape,
+banca móvil y agentes/PagoEfectivo, con confirmación asíncrona) y **ValidApi**
+(validación del voucher de una transferencia BCP/Interbank, que deja el pago
+`CONFIRMADO` sin intervención manual si el voucher es válido). La guía de alta y
+las migraciones pendientes están en [`docs/PAGOS_FLOW_VALIDAPI.md`](docs/PAGOS_FLOW_VALIDAPI.md).
+
 | Secreto | Uso |
 |---|---|
 | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_PUBLIC_KEY` | Mercado Pago |
 | `CULQI_SECRET_KEY`, `CULQI_PUBLIC_KEY` | Culqi |
 | `PASARELA_PROVEEDORES` (opcional) | Limita u ordena, p. ej. `culqi` retira Mercado Pago |
+| `FLOW_API_KEY`, `FLOW_SECRET_KEY`, `FLOW_API_URL`, `FLOW_PAYMENT_METHOD`, `FRONTEND_URL` | Flow Perú |
+| `VALIDAPI_API_KEY`, `VALIDAPI_CONFIG_BCP`, `VALIDAPI_MODEL_BCP`, `VALIDAPI_CONFIG_INTERBANK`, `VALIDAPI_MODEL_INTERBANK` | ValidApi (vouchers) |
 
 Plan de emergencia sin cuenta de pasarela: `PASARELA_PROVEEDORES=simulada` ofrece
 un cobro con tarjeta de demostración. No mueve dinero, la referencia empieza con
