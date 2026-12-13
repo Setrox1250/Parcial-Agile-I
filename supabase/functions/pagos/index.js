@@ -3,26 +3,39 @@
 // Rutas:
 //   GET   /pagos             -> préstamos ACTIVOS de la sucursal de la sesión
 //                               (para originar el cobro) + pagos recientes y
-//                               transferencias pendientes de verificación.
-//   POST  /pagos             -> registra el cobro (CA-18); el efectivo queda
+//                               transferencias pendientes de verificación: los
+//                               de préstamos de la sucursal y los registrados
+//                               por gente de la sucursal sobre préstamos ajenos.
+//   POST  /pagos             -> registra el cobro (CA-18) de un préstamo de
+//                               cualquier sucursal; el efectivo queda
 //                               CONFIRMADO y la transferencia
 //                               PENDIENTE_VERIFICACION (RN-23, §4.3.5).
 //   GET   /pagos/<uuid>      -> detalle de un pago con su préstamo.
-//   PATCH /pagos/<uuid>      -> { accion: CONFIRMAR | RECHAZAR } verificación
-//                               manual del abono (§4.3.5).
+//   PATCH /pagos/<uuid>      -> { accion: CONFIRMAR | RECHAZAR | REVERSAR }
+//                               verificación manual del abono (§4.3.5); REVERSAR
+//                               solo ADMIN.
 //
 // GET devuelve cuotas y saldos calculados con imputaciones CONFIRMADAS. Las
 // transferencias PENDIENTE_VERIFICACION no reducen el saldo hasta confirmarse.
 //
-// RN-30: la sucursal se deriva de la sesión; un préstamo ajeno se rechaza.
+// RN-30 (ajustada por el profesor, dic-2026): la sucursal se deriva de la sesión
+// para LISTAR (GET /pagos solo trae los préstamos de la propia sucursal), pero un
+// préstamo de otra sucursal SÍ se puede cobrar desde cualquiera. El acceso a un
+// pago ya registrado lo decide ../_shared/permisos_pago.js (también lo usa
+// `documentos` para el comprobante): ver el pago, ADMIN, quien lo registró o la
+// sucursal del préstamo o del registrante; verificar una transferencia, lo mismo
+// salvo que quien la registró no la confirma.
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
-import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { auditar, obtenerCorrelacion } from "../_shared/auditoria.js";
 import { esUuid, extraerIdPago, parseRegistro, parseVerificacion } from "./validar.js";
+import { puedeVerificarPago, puedeVerPago, sucursalDelRegistrante } from "../_shared/permisos_pago.js";
+import { fusionarPagos } from "./lista.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
+const LIMITE_PAGOS = 50;
 
 const SELECT_PRESTAMO_ACTIVO =
   "id, prestatario_id, sucursal_id, principal, capital_insoluto, plazo_meses, estado, creado_en, desembolsado_en, " +
@@ -67,7 +80,7 @@ function formatearPrestamo(p) {
   };
 }
 
-function formatearPago(p, mapaFichas) {
+function formatearPago(p, mapaFichas, perfil) {
   return {
     id: p.id,
     prestamoId: p.prestamo_id,
@@ -76,6 +89,8 @@ function formatearPago(p, mapaFichas) {
     referencia: p.referencia,
     estado: p.estado,
     registradoEn: p.registrado_en,
+    // Quien registra un abono no puede confirmarlo.
+    registradoPorMi: p.registra === perfil.auth_user_id,
     confirmadoEn: p.confirmado_en,
     imputadoEn: p.imputado_en,
     sucursal: p.prestamos?.sucursales?.nombre ?? null,
@@ -110,18 +125,33 @@ async function listar(admin, perfil) {
       .eq("estado", "ACTIVO")
       .order("creado_en", { ascending: false })
       .limit(50);
-    let pagos = admin
+    const consultaPagos = () => admin
       .from("pagos")
       .select(SELECT_PAGO)
       .order("registrado_en", { ascending: false })
-      .limit(50);
+      .limit(LIMITE_PAGOS);
+    let pagos = consultaPagos();
+    // Pagos registrados por gente de mi sucursal sobre préstamos de otra: así
+    // la sede encuentra (y verifica) lo que sus cajeros cobraron fuera.
+    let pagosDeMiGente = Promise.resolve({ data: [], error: null });
     if (!esAdmin) {
       activos = activos.eq("sucursal_id", perfil.sucursal_id);
       pagos = pagos.eq("prestamos.sucursal_id", perfil.sucursal_id);
+      const { data: gente, error: errorGente } = await admin
+        .from("perfiles")
+        .select("auth_user_id")
+        .eq("sucursal_id", perfil.sucursal_id)
+        .eq("activo", true);
+      if (errorGente) throw new Error("perfiles");
+      const ids = (gente ?? []).map((g) => g.auth_user_id);
+      if (ids.length > 0) pagosDeMiGente = consultaPagos().in("registra", ids);
     }
 
-    const [listaActivos, listaPagos] = await Promise.all([activos, pagos]);
-    if (listaActivos.error || listaPagos.error) throw new Error("consulta");
+    const [listaActivos, listaPropios, listaDeMiGente] = await Promise.all([activos, pagos, pagosDeMiGente]);
+    if (listaActivos.error || listaPropios.error || listaDeMiGente.error) throw new Error("consulta");
+    const listaPagos = {
+      data: fusionarPagos([listaPropios.data, listaDeMiGente.data], LIMITE_PAGOS),
+    };
 
     const prestamosActivos = listaActivos.data ?? [];
     const idsPrestamos = prestamosActivos.map((p) => p.id);
@@ -186,7 +216,7 @@ async function listar(admin, perfil) {
       [...new Set((listaPagos.data ?? []).map((p) => p.prestamos?.prestatario_id).filter(Boolean))],
     );
 
-    const pagosFormateados = (listaPagos.data ?? []).map((p) => formatearPago(p, fichas));
+    const pagosFormateados = (listaPagos.data ?? []).map((p) => formatearPago(p, fichas, perfil));
     return json({
       prestamos: prestamosActivos.map((p) => ({
         ...formatearPrestamo(p),
@@ -210,8 +240,15 @@ async function leerDetalle(admin, perfil, pagoId) {
   if (error) return { response: errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR") };
   if (!pago) return { response: errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE") };
 
-  const errorSucursal = assertSucursalPropia(perfil, pago.prestamos?.sucursal_id);
-  if (errorSucursal) return { response: errorSucursal };
+  const registrante = await sucursalDelRegistrante(admin, pago.registra);
+  if (registrante.error) return { response: errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR") };
+  if (!puedeVerPago(perfil, {
+    sucursalPrestamo: pago.prestamos?.sucursal_id ?? null,
+    sucursalRegistrante: registrante.sucursal,
+    registra: pago.registra ?? null,
+  })) {
+    return { response: errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH") };
+  }
 
   try {
     const fichas = await cargarFichas(admin, [pago.prestamos?.prestatario_id].filter(Boolean));
@@ -223,7 +260,7 @@ async function leerDetalle(admin, perfil, pagoId) {
     if (errorComp) throw new Error("comprobante");
     return {
       data: {
-        pago: formatearPago(pago, fichas),
+        pago: formatearPago(pago, fichas, perfil),
         comprobante: comp
           ? { id: comp.id, serie: comp.serie, numero: Number(comp.numero), emitidoEn: comp.emitido_en }
           : null,
@@ -251,9 +288,8 @@ async function registrar(admin, perfil, body, correlacion) {
   if (errorLectura) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
   if (!prestamo) return errorResponse("Préstamo no encontrado", 404, "PRESTAMO_INEXISTENTE");
 
-  const errorSucursal = assertSucursalPropia(perfil, prestamo.sucursal_id);
-  if (errorSucursal) return errorSucursal;
-
+  // Un préstamo de otra sucursal se puede cobrar: el efectivo entra en la caja
+  // abierta de quien cobra (migración 20261212110000).
   const { data, error: rpcError } = await admin.rpc("registrar_pago", {
     p_prestamo_id: prestamoId,
     p_monto: monto,
@@ -263,6 +299,7 @@ async function registrar(admin, perfil, body, correlacion) {
     p_idempotency_key: idempotencyKey,
   });
   if (rpcError || !data) {
+    if (rpcError?.message === 'CAJA_NO_ABIERTA') return errorResponse('Abra su caja antes de cobrar efectivo.', 409, 'CAJA_NO_ABIERTA');
     return errorResponse("No se pudo registrar el cobro", 500, "INTERNAL_ERROR");
   }
   if (!data.ok) {
@@ -277,6 +314,13 @@ async function registrar(admin, perfil, body, correlacion) {
         { estado: data.estado_prestamo ?? null },
       );
     }
+    if (data.motivo === "REFERENCIA_DUPLICADA") {
+      return errorResponse(
+        "Ese número de operación ya está usado en otro cobro. Revise el voucher.",
+        409,
+        "REFERENCIA_DUPLICADA",
+      );
+    }
     if (data.motivo === "MONTO_EXCEDE_SALDO") {
       return errorResponse(
         "El monto supera lo adeudado (saldo + mora) del préstamo",
@@ -286,7 +330,8 @@ async function registrar(admin, perfil, body, correlacion) {
       );
     }
     return errorResponse(
-      data.motivo === "MONTO_INVALIDO" ? "Monto inválido: debe ser mayor que cero" : "Cobro inválido",
+      data.motivo === "MONTO_INVALIDO" ? "Monto inválido: debe ser mayor que cero" :
+        data.motivo === "MONTO_EXCEDE_SALDO" ? "El monto supera el saldo pendiente del préstamo" : "Cobro inválido",
       400,
       data.motivo ?? "VALIDATION_ERROR",
     );
@@ -307,14 +352,35 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
 
   const { data: pago, error: errorLectura } = await admin
     .from("pagos")
-    .select("id, estado, prestamos!inner(sucursal_id)")
+    .select("id, estado, registra, prestamos!inner(sucursal_id)")
     .eq("id", pagoId)
     .maybeSingle();
   if (errorLectura) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
   if (!pago) return errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE");
 
-  const errorSucursal = assertSucursalPropia(perfil, pago.prestamos?.sucursal_id);
-  if (errorSucursal) return errorSucursal;
+  // Sucursal de quien registró el pago (si lo hubo), para que su sede también
+  // pueda verificarlo.
+  const registrante = await sucursalDelRegistrante(admin, pago.registra);
+  if (registrante.error) return errorResponse("No se pudo leer el pago", 500, "INTERNAL_ERROR");
+  const sucursalRegistrante = registrante.sucursal;
+  const acceso = {
+    sucursalPrestamo: pago.prestamos?.sucursal_id ?? null,
+    sucursalRegistrante,
+    registra: pago.registra ?? null,
+  };
+  // Rechazar y reversar no mueven saldo a favor de nadie: la regla "quien
+  // registró no confirma" solo aplica a CONFIRMAR (la base la repite).
+  if (!puedeVerificarPago(perfil, { ...acceso, registra: accion === "CONFIRMAR" ? acceso.registra : null })) {
+    if (accion === "CONFIRMAR" && acceso.registra === perfil.auth_user_id
+      && puedeVerificarPago(perfil, { ...acceso, registra: null })) {
+      return errorResponse(
+        "Otro usuario debe confirmar este abono: usted lo registró.",
+        403,
+        "VERIFICADOR_ES_REGISTRADOR",
+      );
+    }
+    return errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH");
+  }
 
   if (accion === "REVERSAR") {
     if (perfil.rol !== "ADMIN") {
@@ -343,6 +409,16 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
   if (!data.ok) {
     if (data.motivo === "PAGO_INEXISTENTE") {
       return errorResponse("Pago no encontrado", 404, "PAGO_INEXISTENTE");
+    }
+    if (data.motivo === "MONTO_EXCEDE_SALDO") {
+      return errorResponse("El monto de la transferencia supera el saldo pendiente actual.", 409, data.motivo);
+    }
+    if (data.motivo === "VERIFICADOR_ES_REGISTRADOR") {
+      return errorResponse(
+        "Otro usuario debe confirmar este abono: usted lo registró.",
+        403,
+        "VERIFICADOR_ES_REGISTRADOR",
+      );
     }
     if (data.motivo === "ESTADO_NO_VERIFICABLE") {
       return errorResponse(

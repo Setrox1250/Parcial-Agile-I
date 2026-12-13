@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listarCobranza, verificarPago } from '../../services/pagos'
 import RegistrarCobro from '../../components/cobranza/RegistrarCobro.jsx'
+import ValidarVoucher from '../../components/cobranza/ValidarVoucher.jsx'
 import Dialogo from '../../components/ui/Dialogo.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
 import { normalizarPrestamo } from '../../utils/cobranza.js'
+import { nombreMedio } from '../../utils/medios.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
-
-const MEDIOS = { EFECTIVO: 'Efectivo', YAPE: 'Yape', TRANSFERENCIA: 'Transferencia', PASARELA: 'Tarjeta (Culqi)' }
 
 const ESTADOS = {
   PENDIENTE_VERIFICACION: 'Pendiente de verificación',
@@ -124,13 +124,19 @@ export default function CobranzasPage({ registro = false }) {
       </header>
 
       {error && <div className="aviso aviso-error">{error}</div>}
+      {searchParams.get('flow') && (
+        <div className="aviso aviso-ok">
+          Flow devolvió al pagador. Si el pago se completó, ya figura en el historial de cobros.
+        </div>
+      )}
 
       <div className="tarjeta cobranza-abrir accion-destacada">
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            Efectivo y tarjeta se confirman al registrarlos; Yape y transferencia quedan pendientes de
-            verificación del abono (RN-23). Cada pago confirmado genera su comprobante.
+            Efectivo y pagos en línea se confirman al registrarlos; Yape con QR (Flow) se confirma cuando Flow
+            notifica el pago; Yape con número de operación y transferencia CCI quedan pendientes hasta que otro
+            usuario verifique el abono (RN-23). Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -162,13 +168,18 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{PEN.format(p.monto)}</td>
                   <td>{p.medio === 'YAPE' ? 'Yape · ' : ''}{p.referencia ?? '—'}</td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => verificar(p, 'CONFIRMAR')}
-                    >
-                      Confirmar abono
-                    </button>{' '}
+                    <ValidarVoucher compacto pagoId={p.id} medio={p.medio} onValidado={() => cargar()} />
+                    {p.registradoPorMi ? (
+                      <span className="etiqueta">Lo confirma otro usuario</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => verificar(p, 'CONFIRMAR')}
+                      >
+                        Confirmar abono
+                      </button>
+                    )}{' '}
                     <button
                       type="button"
                       className="btn btn-secundario"
@@ -196,7 +207,7 @@ export default function CobranzasPage({ registro = false }) {
             clave={(p) => p.id}
             buscarEn={(p) => `${p.prestatario?.nombre ?? ''} ${p.referencia ?? ''} ${p.monto} ${ESTADOS[p.estado] ?? p.estado}`}
             filtros={[
-              { id: 'medio', etiqueta: 'Medio', todas: 'Todos los medios', opciones: [{ valor: 'EFECTIVO', etiqueta: 'Efectivo' }, { valor: 'YAPE', etiqueta: 'Yape' }, { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' }, { valor: 'PASARELA', etiqueta: 'Tarjeta (Culqi)' }], coincide: (p, valor) => p.medio === valor },
+              { id: 'medio', etiqueta: 'Medio', todas: 'Todos los medios', opciones: [{ valor: 'EFECTIVO', etiqueta: 'Efectivo' }, { valor: 'YAPE', etiqueta: 'Yape' }, { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' }, { valor: 'PASARELA', etiqueta: 'Pasarela (Flow o tarjeta)' }], coincide: (p, valor) => p.medio === valor },
               { id: 'estado', etiqueta: 'Estado', opciones: Object.entries(ESTADOS).map(([valor, etiqueta]) => ({ valor, etiqueta })), coincide: (p, valor) => p.estado === valor },
             ]}
             renderFila={(p) => (
@@ -205,7 +216,7 @@ export default function CobranzasPage({ registro = false }) {
                   <td>{p.prestatario?.nombre ?? '—'}</td>
                   <td>{PEN.format(p.monto)}</td>
                   <td>
-                    {MEDIOS[p.medio] ?? p.medio}
+                    {nombreMedio(p.medio, p.referencia)}
                     {p.referencia ? ` (${p.referencia})` : ''}
                   </td>
                   <td>

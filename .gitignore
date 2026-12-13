@@ -34,6 +34,10 @@ docs/
 !docs/
 docs/*
 !docs/GUIA_PRUEBAS_SPRINT_01.md
+!docs/ESTADO_Y_PENDIENTES.md
 
 # Artefactos de pruebas E2E (Playwright MCP)
 .playwright-mcp/
+
+# Entorno local de revisión manual (scripts/revision-local.sh)
+.revision/

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ProtectedRoute, RequireRole } from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import Inicio from './pages/Inicio'
@@ -9,13 +9,19 @@ import EmpresaPage from './pages/empresa/EmpresaPage'
 import ConsultaPage from './pages/consulta/ConsultaPage'
 import DesembolsosPage from './pages/desembolsos/DesembolsosPage'
 import CobranzasPage from './pages/cobranzas/CobranzasPage'
-import CarteraPage from './pages/cartera/CarteraPage'
 import ComprobantePage from './pages/documentos/ComprobantePage'
 import ContratoPage from './pages/documentos/ContratoPage'
 import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
+import CajaPage from './pages/caja/CajaPage'
+import ReposicionesPage from './pages/caja/ReposicionesPage'
 import './App.css'
 import './tema.css'
+
+function CarteraARedireccion() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/inicio', search }} replace />
+}
 
 function App() {
   return (
@@ -24,10 +30,14 @@ function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route index element={<Inicio />} />
+          {/* Al entrar se muestra Inicio, con la tabla de cuotas por cobrar. */}
+          <Route index element={<Navigate to="/inicio" replace />} />
+          <Route path="/inicio" element={<Inicio />} />
           <Route path="/identidad" element={<IdentidadPrestatarioPage />} />
           <Route path="/empresa" element={<EmpresaPage />} />
           <Route path="/consulta" element={<ConsultaPage />} />
+          <Route path="/caja" element={<RequireRole roles={['SUPERVISOR_FINANCIERO']}><CajaPage /></RequireRole>} />
+          <Route path="/reposiciones" element={<RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}><ReposicionesPage /></RequireRole>} />
           <Route
             path="/desembolsos"
             element={
@@ -52,14 +62,8 @@ function App() {
               </RequireRole>
             }
           />
-          <Route
-            path="/cartera"
-            element={
-              <RequireRole roles={['ADMIN', 'SUPERVISOR_FINANCIERO']}>
-                <CarteraPage />
-              </RequireRole>
-            }
-          />
+          {/* Cartera se fusionó con la búsqueda de Inicio; se conservan los enlaces viejos con su ?q=. */}
+          <Route path="/cartera" element={<CarteraARedireccion />} />
           <Route
             path="/comprobantes/:pagoId"
             element={

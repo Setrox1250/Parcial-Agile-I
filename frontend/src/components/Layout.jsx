@@ -1,15 +1,17 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { llamarFuncion } from '../services/supabase.js'
 import logo from '../assets/logo-prestamos.png'
 
 // Iconos de trazo (24x24). Se dibujan en línea para no depender de librerías.
 const ICONOS = {
-  '/': 'M3 11.5 12 4l9 7.5M5 10v10h14V10M10 20v-6h4v6',
+  '/inicio': 'M3 11.5 12 4l9 7.5M5 10v10h14V10M10 20v-6h4v6',
+  '/caja': 'M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9Zm3 0V5h12v4M9 14h6',
+  '/reposiciones': 'M4 8h13l-3-3M20 16H7l3 3',
   '/identidad': 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
   '/empresa': 'M4 21V5l8-2v18M12 8h8v13M4 21h16M8 8h1M8 12h1M8 16h1M16 12h1M16 16h1',
   '/consulta': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
-  '/cartera': 'M4 6h16M4 12h16M4 18h10',
   '/desembolsos': 'M7 17 17 7M9 7h8v8',
   '/cobranzas': 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 0V6a2 2 0 0 1 2-2h12M16 14h2',
   '/mora': 'M12 4 2.5 20h19L12 4Zm0 6v5m0 3h.01',
@@ -24,7 +26,7 @@ const ICONOS = {
 function Icono({ nombre }) {
   return (
     <svg className="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={ICONOS[nombre] ?? ICONOS['/cartera']} />
+      <path d={ICONOS[nombre] ?? ICONOS['/inicio']} />
     </svg>
   )
 }
@@ -32,7 +34,7 @@ function Icono({ nombre }) {
 // Menú por rol: solo secciones realmente implementadas (1.8.1).
 const MENU = {
   ADMIN: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/inicio', texto: 'Resumen' }] },
     {
       etiqueta: 'Originación',
       items: [
@@ -44,7 +46,6 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
-        { a: '/cartera', texto: 'Cartera' },
         { a: '/desembolsos', texto: 'Desembolsos' },
         { a: '/cobranzas', texto: 'Cobranza' },
         { a: '/mora', texto: 'Mora' },
@@ -53,13 +54,14 @@ const MENU = {
     {
       etiqueta: 'Control',
       items: [
+        { a: '/reposiciones', texto: 'Reposiciones' },
         { a: '/auditoria', texto: 'Auditoría' },
         { a: '/usuarios', texto: 'Usuarios' },
       ],
     },
   ],
   SUPERVISOR_FINANCIERO: [
-    { etiqueta: 'Inicio', items: [{ a: '/', texto: 'Resumen' }] },
+    { etiqueta: 'Inicio', items: [{ a: '/inicio', texto: 'Resumen' }] },
     {
       etiqueta: 'Originación',
       items: [
@@ -71,7 +73,8 @@ const MENU = {
     {
       etiqueta: 'Cartera',
       items: [
-        { a: '/cartera', texto: 'Cartera' },
+        { a: '/caja', texto: 'Mi caja' },
+        { a: '/reposiciones', texto: 'Reposiciones' },
         { a: '/desembolsos', texto: 'Desembolsos' },
         { a: '/cobranzas', texto: 'Cobranza' },
         { a: '/mora', texto: 'Mora' },
@@ -85,9 +88,25 @@ const ROL = { ADMIN: 'Administrador', SUPERVISOR_FINANCIERO: 'Supervisor financi
 export default function Layout() {
   const { usuario, salir } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [avisos, setAvisos] = useState(0)
   // Búsqueda global: abre el directorio de Consulta con el mismo filtro.
   const [busquedaGlobal, setBusquedaGlobal] = useState('')
   const [menuAbierto, setMenuAbierto] = useState(false)
+
+  useEffect(() => {
+    let vigente = true
+    async function actualizarAvisos() {
+      try {
+        const res = await llamarFuncion('reposicion', { path: '/notificaciones' })
+        if (vigente) setAvisos(res.noLeidos ?? 0)
+      } catch { if (vigente) setAvisos(0) }
+    }
+    actualizarAvisos()
+    const intervalo = window.setInterval(actualizarAvisos, 30000)
+    window.addEventListener('reposiciones-actualizadas', actualizarAvisos)
+    return () => { vigente = false; window.clearInterval(intervalo); window.removeEventListener('reposiciones-actualizadas', actualizarAvisos) }
+  }, [usuario.auth_user_id, location.pathname])
 
   const cerrarSesion = async () => {
     await salir()
@@ -113,7 +132,7 @@ export default function Layout() {
         <div className="lateral-marca">
           <img className="lateral-marca-logo" src={logo} alt="" />
           <div>
-            <strong>Préstamos</strong>
+            <strong>Préstamos Castillo</strong>
             <small>Operaciones multisucursal</small>
           </div>
           <button type="button" className="lateral-cerrar" aria-label="Cerrar menú" onClick={() => setMenuAbierto(false)}>
@@ -126,9 +145,12 @@ export default function Layout() {
             <div className="lateral-grupo" key={grupo.etiqueta}>
               <span className="lateral-grupo-etiqueta">{grupo.etiqueta}</span>
               {grupo.items.map((item) => (
-                <NavLink key={item.a} to={item.a} end={item.a === '/'} onClick={() => setMenuAbierto(false)}>
+                <NavLink key={item.a} to={item.a} onClick={() => setMenuAbierto(false)}>
                   <Icono nombre={item.a} />
                   <span>{item.texto}</span>
+                  {item.a === '/reposiciones' && avisos > 0 && (
+                    <span className="lateral-avisos" aria-label={`${avisos} avisos sin leer`}>{avisos}</span>
+                  )}
                 </NavLink>
               ))}
             </div>

@@ -70,6 +70,7 @@ h2 { font-weight: 700; letter-spacing: -0.02em; }
 .lateral-nav a.active .icono { color: var(--cian); }
 .lateral-nav a:focus-visible, .lateral-salir:focus-visible, .lateral-cerrar:focus-visible { outline: 2px solid var(--cian); outline-offset: 2px; }
 .icono { flex: none; width: 20px; height: 20px; }
+.lateral-avisos { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--naranja); color: #fff; font-size: .7rem; font-weight: 800; line-height: 20px; text-align: center; }
 
 .lateral-perfil { display: flex; align-items: center; gap: 10px; padding: 14px 14px 16px; border-top: 1px solid rgba(255,255,255,.08); }
 .lateral-avatar { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border: 1px solid rgba(97,224,233,.4); border-radius: 4px; background: rgba(97,224,233,.14); color: var(--cian); font-weight: 800; }
@@ -279,4 +280,3 @@ h2 { font-weight: 700; letter-spacing: -0.02em; }
   @keyframes tema-titular { from { opacity: 0; transform: translateY(1.2rem); } to { opacity: 1; transform: none; } }
   @keyframes tema-ondas { from { opacity: 0; transform: translateY(-50%) rotate(-24deg) scaleY(.67) scale(.8); } to { opacity: 1; } }
 }
-

@@ -36,18 +36,17 @@ $$;
 
 DO $$
 DECLARE
-    v_actor UUID;
+    v_actor UUID := gen_random_uuid();
     v_sucursal UUID;
     v_prestatario UUID;
     v_prestamo UUID;
     v_pago UUID;
 BEGIN
-    SELECT auth_user_id, sucursal_id
-      INTO v_actor, v_sucursal
-      FROM public.perfiles
-     WHERE activo = TRUE
-     ORDER BY creado_en
-     LIMIT 1;
+    SELECT id INTO v_sucursal FROM public.sucursales WHERE codigo = 'TRU';
+    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Prueba auditoría','SUPERVISOR_FINANCIERO',v_sucursal);
+    PERFORM public.abrir_caja_asesor(v_actor,0);
     INSERT INTO public.prestatarios (tipo, estado, creado_por)
     VALUES ('PERSONA_NATURAL', 'NUEVO', v_actor)
     RETURNING id INTO v_prestatario;

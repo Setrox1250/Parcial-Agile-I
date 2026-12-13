@@ -1,9 +1,43 @@
+import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import CuotasPorCobrar from '../components/cuotas/CuotasPorCobrar.jsx'
+import FondosSucursal from '../components/cuotas/FondosSucursal.jsx'
+
+const MIN_BUSQUEDA = 3
 
 export default function Inicio() {
   const { usuario } = useAuth()
   const puedeGestionarCartera = ['ADMIN', 'SUPERVISOR_FINANCIERO'].includes(usuario.rol)
+  const [params, setParams] = useSearchParams()
+  const qUrl = params.get('q') ?? ''
+  const [busqueda, setBusqueda] = useState(qUrl)
+  // La caja sigue a la URL (Volver a mis cuotas, botón Atrás): ajuste durante el render.
+  const [qPrevia, setQPrevia] = useState(qUrl)
+  if (qUrl !== qPrevia) {
+    setQPrevia(qUrl)
+    setBusqueda(qUrl)
+  }
+  const [ayuda, setAyuda] = useState(false)
+  // Sube al buscar otra vez el mismo texto: la URL no cambia, pero los resultados se piden de nuevo.
+  const [recarga, setRecarga] = useState(0)
+
+  function buscar(e) {
+    e.preventDefault()
+    const q = busqueda.trim()
+    if (q.length < MIN_BUSQUEDA) {
+      setAyuda(true)
+      return
+    }
+    setAyuda(false)
+    if (q === qUrl.trim()) {
+      setRecarga((n) => n + 1)
+      return
+    }
+    const siguiente = new URLSearchParams(params)
+    siguiente.set('q', q)
+    setParams(siguiente)
+  }
 
   return (
     <section className="inicio">
@@ -17,6 +51,43 @@ export default function Inicio() {
         </div>
         <div className="inicio-saludo" aria-hidden="true">{usuario.nombre_visible?.trim()?.[0]?.toUpperCase() ?? 'P'}</div>
       </div>
+
+      <div className="inicio-resumen" aria-label="Resumen de tu cuenta">
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono" aria-hidden="true">⌂</span>
+          <div><p>Tu rol</p><strong>{usuario.rol}</strong></div>
+        </article>
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono" aria-hidden="true">⌖</span>
+          <div><p>Sucursal</p><strong>{usuario.sucursal_nombre ?? 'Global'}</strong></div>
+        </article>
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono inicio-icono--estado" aria-hidden="true">✓</span>
+          <div><p>Estado de cuenta</p><strong>{usuario.activo ? 'Activo' : 'Inactivo'}</strong></div>
+        </article>
+      </div>
+
+      {puedeGestionarCartera && (
+        <>
+          <FondosSucursal />
+
+          <form className="inicio-busqueda" onSubmit={buscar} role="search">
+            <label htmlFor="inicio-q">Buscar cliente por DNI, RUC o nombre</label>
+            <input
+              id="inicio-q"
+              type="search"
+              value={busqueda}
+              onChange={(e) => { setBusqueda(e.target.value); setAyuda(false) }}
+              placeholder="DNI (8 dígitos), RUC (11 dígitos) o nombre"
+              maxLength={80}
+            />
+            <button type="submit" className="btn">Buscar</button>
+            {ayuda && <p className="inicio-busqueda-ayuda" role="alert">Escriba al menos 3 caracteres.</p>}
+          </form>
+
+          <CuotasPorCobrar recarga={recarga} />
+        </>
+      )}
 
       <section className="inicio-acciones" aria-labelledby="inicio-acciones-titulo">
         <div className="inicio-seccion-cabecera">
@@ -51,21 +122,6 @@ export default function Inicio() {
           )}
         </div>
       </section>
-
-      <div className="inicio-resumen" aria-label="Resumen de tu cuenta">
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono" aria-hidden="true">⌂</span>
-          <div><p>Tu rol</p><strong>{usuario.rol}</strong></div>
-        </article>
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono" aria-hidden="true">⌖</span>
-          <div><p>Sucursal</p><strong>{usuario.sucursal_nombre ?? 'Global'}</strong></div>
-        </article>
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono inicio-icono--estado" aria-hidden="true">✓</span>
-          <div><p>Estado de cuenta</p><strong>{usuario.activo ? 'Activo' : 'Inactivo'}</strong></div>
-        </article>
-      </div>
 
       <div className="inicio-info">
         <span className="inicio-info-icono" aria-hidden="true">i</span>

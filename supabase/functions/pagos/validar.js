@@ -19,7 +19,7 @@ export function extraerIdPago(pathname) {
 
 // Medios que registra el cajero (lineamiento 12/2026): efectivo, Yape y
 // transferencia. El medio PASARELA lo registra únicamente la Edge Function
-// `pasarela` tras un cargo exitoso en Culqi; no se acepta por esta ruta.
+// `pasarela` tras un cargo aprobado por la pasarela; no se acepta por esta ruta.
 const MEDIOS = new Set(["EFECTIVO", "YAPE", "TRANSFERENCIA"]);
 const MEDIOS_CON_REFERENCIA = new Set(["YAPE", "TRANSFERENCIA"]);
 

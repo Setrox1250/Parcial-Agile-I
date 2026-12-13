@@ -40,6 +40,19 @@ BEGIN
 END;
 $$;
 
+CREATE TEMP TABLE actores_hu06(sucursal text PRIMARY KEY, actor uuid NOT NULL);
+DO $$
+DECLARE r record; v_actor uuid;
+BEGIN
+    FOR r IN SELECT codigo, id FROM public.sucursales WHERE codigo IN ('TRU','CHI','PIU','TUM') LOOP
+        v_actor := gen_random_uuid();
+        INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+        INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id) VALUES(v_actor,'Prueba HU06','SUPERVISOR_FINANCIERO',r.id);
+        PERFORM public.abrir_caja_asesor(v_actor,50000);
+        INSERT INTO actores_hu06 VALUES(r.codigo,v_actor);
+    END LOOP;
+END $$;
+
 CREATE FUNCTION pg_temp.crear_prestatario(p_dni text) RETURNS uuid
 LANGUAGE plpgsql AS $$
 DECLARE v_id uuid;
@@ -53,6 +66,7 @@ BEGIN
     ) VALUES (
         v_id, p_dni, 'Desembolso', 'Hu06', 'Prueba', DATE '1990-01-01'
     );
+    PERFORM public.registrar_revision_dni(v_id,(now() AT TIME ZONE 'America/Lima')::date,false,(SELECT actor FROM actores_hu06 WHERE sucursal='TRU'));
     RETURN v_id;
 END;
 $$;
@@ -65,7 +79,7 @@ DECLARE v_r JSONB; v_p uuid;
 BEGIN
     v_p := pg_temp.crear_prestatario(p_dni);
     v_r := public.reservar_cupo(v_p, p_monto, 1,
-        (SELECT id FROM public.sucursales WHERE codigo = p_sucursal), NULL, p_clave);
+        (SELECT id FROM public.sucursales WHERE codigo = p_sucursal), (SELECT actor FROM actores_hu06 WHERE sucursal = p_sucursal), p_clave);
     IF NOT (v_r->>'ok')::boolean THEN
         RAISE EXCEPTION 'FALLO: la reserva de prueba falló (%)', v_r->>'motivo';
     END IF;
@@ -82,7 +96,7 @@ DECLARE v_prestamo uuid; v JSONB; v_estado text; v_insoluto numeric;
 BEGIN
     v_prestamo := pg_temp.reservar('51515151', 1500, 'TRU', 'hu06-s1');
 
-    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, NULL, 'hu06-s1-clave');
+    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, (SELECT actor FROM actores_hu06 WHERE sucursal='TRU'), 'hu06-s1-clave');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S1: confirmación en efectivo -> ok');
     PERFORM pg_temp.assert((v->>'idempotente')::boolean = false, 'S1: primera confirmación no es idempotente');
     PERFORM pg_temp.assert(v->>'estado' = 'ACTIVO', 'S1: préstamo pasa a ACTIVO (CA-16)');
@@ -118,10 +132,10 @@ DO $$
 DECLARE v_prestamo uuid; v JSONB; v_n int;
 BEGIN
     v_prestamo := pg_temp.reservar('52525252', 800, 'CHI', 'hu06-s2');
-    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, NULL, 'hu06-s2-a');
+    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, (SELECT actor FROM actores_hu06 WHERE sucursal='CHI'), 'hu06-s2-a');
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: primera confirmación ok');
 
-    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, NULL, 'hu06-s2-b');
+    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', NULL, (SELECT actor FROM actores_hu06 WHERE sucursal='CHI'), 'hu06-s2-b');
     PERFORM pg_temp.assert((v->>'ok')::boolean = false, 'S2: segunda confirmación rechazada (CA-17)');
     PERFORM pg_temp.assert(v->>'motivo' = 'DESEMBOLLO_YA_CONFIRMADO',
         'S2: motivo DESEMBOLLO_YA_CONFIRMADO');
@@ -164,7 +178,7 @@ BEGIN
     PERFORM pg_temp.assert((v->>'ok')::boolean = false AND v->>'motivo' = 'METODO_INVALIDO',
         'S4: método desconocido -> METODO_INVALIDO');
 
-    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', 'NO-DEBE-QUEDAR', NULL, NULL);
+    v := public.confirmar_desembolso(v_prestamo, 'EFECTIVO', 'NO-DEBE-QUEDAR', (SELECT actor FROM actores_hu06 WHERE sucursal='TUM'), NULL);
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S4: efectivo con referencia -> ok');
     PERFORM pg_temp.assert(
         (SELECT referencia IS NULL FROM public.desembolsos WHERE prestamo_id = v_prestamo),
@@ -247,6 +261,6 @@ BEGIN
         'S7: RLS habilitado en desembolsos (CA-30)');
 END $$;
 
-COMMIT;
+ROLLBACK;
 
 SELECT 'HU06: TODAS LAS PRUEBAS SQL PASARON' AS resultado;

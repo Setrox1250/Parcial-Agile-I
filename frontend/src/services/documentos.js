@@ -17,3 +17,14 @@ export const obtenerComprobante = (pagoId) =>
 
 export const obtenerContrato = (prestamoId) =>
   leer(`/contrato/${prestamoId}`, 'contrato', 'No se pudo cargar el contrato.')
+
+// El servidor arma el correo desde el comprobante guardado; aquí solo viaja la dirección.
+export async function enviarComprobante(pagoId, correo) {
+  const generico = { code: 'FALLO_RED', message: 'No se pudo enviar el comprobante. Inténtalo de nuevo.' }
+  try {
+    const cuerpo = await llamarFuncion('documentos', { method: 'POST', path: `/comprobante/${pagoId}/correo`, body: { correo } })
+    return cuerpo?.enviado ? { ok: true, data: cuerpo } : { ok: false, error: generico }
+  } catch (error) {
+    return { ok: false, error: typeof error?.payload?.code === 'string' ? error.payload : generico }
+  }
+}

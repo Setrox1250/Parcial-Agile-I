@@ -1,0 +1,96 @@
+// Utilidades puras de la tabla de cuotas de Inicio.
+
+export const ETIQUETAS = {
+  ROJO: 'Vencida',
+  AMARILLO: 'Vence hoy',
+  VERDE: 'Vence esta semana',
+  NEGRO: 'Pagada',
+}
+
+const SIN_COLOR = 'Por vencer'
+
+export function etiquetaDe(semaforo) {
+  return Object.hasOwn(ETIQUETAS, semaforo) ? ETIQUETAS[semaforo] : SIN_COLOR
+}
+
+const ETIQUETAS_PRESTAMO = {
+  PAGADA: 'Pagada',
+  JUDICIAL: 'Judicial',
+  OTRA_SUCURSAL: 'Otra sucursal',
+}
+
+// Texto de las etiquetas de préstamo que devuelve la búsqueda de cuotas.
+export function etiquetaTexto(etiqueta) {
+  return Object.hasOwn(ETIQUETAS_PRESTAMO, etiqueta) ? ETIQUETAS_PRESTAMO[etiqueta] : etiqueta
+}
+
+// Textos de las etiquetas de la fila; "Pagada" se omite si el chip de estado
+// ya dice "Pagada" (fila NEGRO).
+export function etiquetasVisibles(fila) {
+  return (fila.etiquetas ?? [])
+    .filter((e) => !(e === 'PAGADA' && fila.semaforo === 'NEGRO'))
+    .map(etiquetaTexto)
+}
+
+// "Cobrar" en la tabla de cuotas se oculta en las pagadas (NEGRO); en los
+// resultados de búsqueda solo se ofrece si el servidor marcó la fila cobrable.
+export function puedeCobrar(fila, modo) {
+  return modo === 'resultados' ? fila.cobrable === true : fila.semaforo !== 'NEGRO'
+}
+
+function aNegro(fila) {
+  return { ...fila, semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0 }
+}
+
+// Combina la tabla que ve el usuario con lo que devolvió el servidor.
+//  - Las recibidas mandan, en el orden del servidor.
+//  - Una fila actual ausente pasa a NEGRO solo si ya era NEGRO o el servidor
+//    confirmó el pago (pagadasIds); vuelve a la posición que tenía.
+//  - Cualquier otra ausente (p. ej. pasó a judicial) se descarta.
+export function fusionarCuotas(actuales, recibidas, pagadasIds) {
+  const resultado = [...recibidas]
+  const recibidasIds = new Set(recibidas.map((f) => f.cuotaId))
+  actuales.forEach((fila, indice) => {
+    if (recibidasIds.has(fila.cuotaId)) return
+    if (fila.semaforo !== 'NEGRO' && !pagadasIds.has(fila.cuotaId)) return
+    resultado.splice(Math.min(indice, resultado.length), 0, aNegro(fila))
+  })
+  return resultado
+}
+
+export function contarPorSemaforo(filas) {
+  const cuentas = { ROJO: 0, AMARILLO: 0, VERDE: 0, NEGRO: 0 }
+  for (const fila of filas) {
+    if (Object.hasOwn(cuentas, fila.semaforo)) cuentas[fila.semaforo] += 1
+  }
+  return cuentas
+}
+
+// Con un color activo (ROJO/AMARILLO/VERDE) también se conservan las ya pagadas
+// (NEGRO): una fila cobrada no debe desaparecer de la vista filtrada.
+export function filtrarPorSemaforo(filas, filtro) {
+  if (filtro == null) return filas
+  if (filtro === 'NEGRO') return filas.filter((fila) => fila.semaforo === 'NEGRO')
+  return filas.filter((fila) => fila.semaforo === filtro || fila.semaforo === 'NEGRO')
+}
+
+// Cuota pendiente más antigua del mismo préstamo anterior a `numero` (la de
+// menor número que no esté pagada), o null si no hay ninguna.
+export function cuotaAnteriorPendiente(filas, prestamoId, numero) {
+  let anterior = null
+  for (const f of filas) {
+    if (f.prestamoId !== prestamoId || f.semaforo === 'NEGRO' || !(f.numero < numero)) continue
+    if (anterior === null || f.numero < anterior.numero) anterior = f
+  }
+  return anterior
+}
+
+// Control de solicitudes: solo la última emitida es vigente, para que una
+// respuesta tardía no pise a una más nueva.
+export function crearSecuencia() {
+  let ultimo = 0
+  return {
+    siguiente: () => ++ultimo,
+    esVigente: (n) => n === ultimo && n > 0,
+  }
+}

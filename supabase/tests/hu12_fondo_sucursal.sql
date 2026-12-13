@@ -1,6 +1,6 @@
 -- Lineamiento del profesor (dic-2026): cada sucursal presta de un monto asignado.
 --   F1  Se puede prestar mientras haya fondo; al agotarse se rechaza sin rastro.
---   F2  Editar un préstamo pendiente respeta el fondo (su reserva ya está descontada).
+--   F2  Anular un préstamo pendiente devuelve su reserva al fondo.
 --   F3  Un cobro confirmado repone el fondo; uno pendiente de verificación no.
 --   F4  El fondo de una sucursal no afecta al de otra.
 --   F5  Las funciones del fondo no se ejecutan desde anon/authenticated.
@@ -24,13 +24,20 @@ $$;
 
 CREATE FUNCTION pg_temp.crear_persona(p_dni text) RETURNS uuid
 LANGUAGE plpgsql AS $$
-DECLARE v_id uuid;
+DECLARE v_id uuid; v_actor uuid := gen_random_uuid(); v_sede uuid;
+    hoy date := (now() AT TIME ZONE 'America/Lima')::date;
 BEGIN
     INSERT INTO public.prestatarios (tipo, estado) VALUES ('PERSONA_NATURAL', 'NUEVO')
     RETURNING id INTO v_id;
     INSERT INTO public.personas_naturales (
         prestatario_id, dni, nombres, apellido_paterno, apellido_materno, fecha_nacimiento
     ) VALUES (v_id, p_dni, 'Prueba', 'Hu12', 'Fondo', DATE '1990-01-01');
+    -- Originar exige la revisión presencial del DNI del día.
+    SELECT id INTO v_sede FROM public.sucursales WHERE codigo = 'TRU';
+    INSERT INTO auth.users (id, email) VALUES (v_actor, v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles (auth_user_id, nombre_visible, rol, sucursal_id)
+    VALUES (v_actor, 'Prueba', 'SUPERVISOR_FINANCIERO', v_sede);
+    PERFORM public.registrar_revision_dni(v_id, hoy, false, v_actor);
     RETURN v_id;
 END;
 $$;
@@ -85,27 +92,18 @@ BEGIN
     PERFORM pg_temp.assert(pg_temp.disponible('CHI') = 500, 'F4: Chiclayo no se afecta por Trujillo');
 END $$;
 
--- F2: edición de un préstamo pendiente ---------------------------------------
+-- F2: anular un préstamo pendiente libera su reserva ------------------------
 DO $$
-DECLARE v_c uuid; v jsonb; v_id uuid; v_chi uuid; v_fecha date;
+DECLARE v_c uuid; v jsonb; v_chi uuid;
 BEGIN
     SELECT id INTO v_chi FROM public.sucursales WHERE codigo = 'CHI';
     v_c := pg_temp.crear_persona('72000003');
     v := public.reservar_cupo(v_c, 300, 1, v_chi, NULL, 'hu12-f2');
-    v_id := (v->>'prestamo_id')::uuid;
-    SELECT fecha_originacion INTO v_fecha FROM public.prestamos WHERE id = v_id;
+    PERFORM pg_temp.assert((v->>'ok')::boolean AND pg_temp.disponible('CHI') = 200,
+        'F2: la reserva de 300 deja 200 de fondo');
 
-    -- Subir de 300 a 500 cabe (disponible 200 + su propia reserva 300).
-    v := public.editar_prestamo_pendiente(v_id, 500, 1, jsonb_build_array(jsonb_build_object(
-        'numero', 1, 'vencimiento', (v_fecha + 30)::text, 'capital', 500, 'interes', 11.05, 'total', 511.05)));
-    PERFORM pg_temp.assert((v->>'ok')::boolean AND pg_temp.disponible('CHI') = 0,
-        'F2: subir el préstamo pendiente a 500 cabe en el fondo');
-
-    -- Subir a 501 ya no.
-    v := public.editar_prestamo_pendiente(v_id, 501, 1, jsonb_build_array(jsonb_build_object(
-        'numero', 1, 'vencimiento', (v_fecha + 30)::text, 'capital', 501, 'interes', 11.07, 'total', 512.07)));
-    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'FONDOS_INSUFICIENTES_SUCURSAL',
-        'F2: 501 supera el fondo y se rechaza');
+    PERFORM public.liberar_reserva((v->>'prestamo_id')::uuid);
+    PERFORM pg_temp.assert(pg_temp.disponible('CHI') = 500, 'F2: al anular vuelve a 500');
 END $$;
 
 -- F3: los cobros confirmados reponen el fondo --------------------------------
@@ -127,8 +125,9 @@ BEGIN
     PERFORM pg_temp.assert(pg_temp.disponible('TRU') = antes,
         'F3: un pago pendiente de verificación no repone el fondo');
 
-    INSERT INTO public.pagos (prestamo_id, monto, medio, estado, registrado_en, confirmado_en)
-    VALUES (v_pl, 70, 'EFECTIVO', 'CONFIRMADO', now(), now());
+    -- En línea y no en efectivo: el efectivo exige una caja abierta.
+    INSERT INTO public.pagos (prestamo_id, monto, medio, referencia, estado, registrado_en, confirmado_en)
+    VALUES (v_pl, 70, 'PASARELA', 'SIM-HU12', 'CONFIRMADO', now(), now());
     PERFORM pg_temp.assert(pg_temp.disponible('TRU') = antes + 70,
         'F3: un cobro confirmado de 70 repone el fondo en 70');
 END $$;

@@ -23,6 +23,7 @@ DECLARE
     v_empresa UUID;
     v_eval JSONB;
     v_reserva JSONB;
+    v_actor UUID := gen_random_uuid();
 BEGIN
     -- Persona natural ya validada por HU-02.
     INSERT INTO public.prestatarios (tipo, estado)
@@ -73,6 +74,14 @@ BEGIN
         (v_reserva->>'ok')::boolean AND NOT (v_reserva->>'idempotente')::boolean,
         'la acreditación registra evidencia y habilita al representante'
     );
+
+    v_eval := public.evaluar_elegibilidad(v_empresa, 100);
+    PERFORM pg_temp.assert(NOT (v_eval->>'elegible')::boolean AND (v_eval->'bloqueos') @> '["DNI_REVISION_PRESENCIAL_PENDIENTE"]'::jsonb,
+        'facultades sin revisión presencial del DNI no habilitan el crédito');
+    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
+    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
+    VALUES(v_actor,'Prueba','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
+    PERFORM public.registrar_revision_dni(v_persona,(now() AT TIME ZONE 'America/Lima')::date,false,v_actor);
 
     v_eval := public.evaluar_elegibilidad(v_empresa, 100);
     PERFORM pg_temp.assert(

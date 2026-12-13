@@ -21,6 +21,14 @@
 .campo-fijo-etiqueta { font-size: .8rem; color: #5b6676; }
 .campo-fijo small { color: #5b6676; }
 
+/* Se ven todas las filas sin un scroll interno, con los importes en una línea. */
+.cartera .cobranza-tabla-envoltura { max-height: none; }
+.tabla.cartera-tabla th, .tabla.cartera-tabla td { padding-inline: 8px; }
+.tabla.cartera-tabla th { letter-spacing: .04em; }
+.cartera-vence, .cartera-tabla td:nth-child(n+4):nth-child(-n+6), .cartera-tabla .cartera-chip { white-space: nowrap; }
+.cartera-detalle { display: block; font-size: .74rem; opacity: .8; }
+.cartera-acciones .btn { padding-inline: 10px; }
+
 /* Chips de la leyenda: ahora filtran la tabla al hacer clic. */
 button.cartera-chip { cursor: pointer; font-family: inherit; }
 button.cartera-chip:hover { filter: brightness(.96); }
@@ -42,3 +50,16 @@ button.cartera-chip:hover { filter: brightness(.96); }
 .cartera-fondo dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
 .cartera-fondo dt { color: var(--secundario, #526575); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .cartera-fondo dd { margin: 2px 0 0; font-size: .86rem; font-weight: 700; }
+
+/* Con una sola sucursal el fondo va en una franja, para que los préstamos se vean al entrar. */
+.cartera-fondo:only-child { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding-block: 10px; }
+.cartera-fondo:only-child .cartera-fondo-etiqueta { margin: 0; }
+.cartera-fondo:only-child .cartera-fondo-valor { font-size: 1.3rem; }
+.cartera-fondo:only-child .cartera-fondo-barra { display: none; }
+.cartera-fondo:only-child dl { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
+
+/* Menos aire entre bloques: en una laptop deben verse varios préstamos sin desplazarse. */
+.cartera-fondos h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modulo-operativo.cartera { gap: 12px; }
+.cartera > * { margin-block: 0; }
+.cartera > .cartera-busqueda { padding-block: 10px; }

@@ -166,6 +166,8 @@ async function confirmar(admin, perfil, prestamoId, body, correlacion) {
     p_idempotency_key: idempotencyKey,
   });
   if (rpcError || !data) {
+    if (rpcError?.message === 'CAJA_NO_ABIERTA') return errorResponse('Abra su caja antes de desembolsar efectivo.', 409, 'CAJA_NO_ABIERTA');
+    if (rpcError?.message === 'CAJA_SALDO_INSUFICIENTE') return errorResponse('La caja no tiene saldo suficiente.', 409, 'CAJA_SALDO_INSUFICIENTE');
     return errorResponse("No se pudo confirmar el desembolso", 500, "INTERNAL_ERROR");
   }
   if (!data.ok) {

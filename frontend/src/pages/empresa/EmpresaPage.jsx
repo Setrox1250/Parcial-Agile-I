@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import RucForm from '../../components/empresa/RucForm.jsx'
 import ResultadoEmpresa from '../../components/empresa/ResultadoEmpresa.jsx'
+import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
 import AcreditarRepresentanteForm from '../../components/empresa/AcreditarRepresentanteForm.jsx'
 import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
@@ -243,6 +244,7 @@ export default function EmpresaPage() {
           errorRepresentante={errorRepresentante}
           onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }}
         />
+        {identidadRepresentante?.prestatarioId && <RevisionPresencial personaId={identidadRepresentante.prestatarioId} onGuardado={() => setRevisionElegibilidad((r) => r + 1)} />}
         <TarjetaElegibilidad
           key={revisionElegibilidad}
           prestatarioId={resultado.data.prestatarioId}

@@ -12,9 +12,46 @@
 .doc-acciones { display: flex; gap: .75rem; justify-content: center; margin: 1rem 0; }
 .doc-nota { font-size: .8rem; color: #4b5563; text-align: center; margin-top: 1.5rem; }
 
+.doc-aviso { max-width: 800px; margin: 0 auto 1rem; }
+.doc-correo { display: flex; flex-direction: column; gap: .4rem; }
+.doc-correo label { font-size: .85rem; font-weight: 700; }
+.doc-correo input { min-height: 44px; padding: .55rem .75rem; border: 1px solid #cbd5e1; font-size: .95rem; }
+.doc-correo small { color: #5b6676; }
+
+/* Comprobante de pago. El contrato comparte .documento, por eso va aparte. */
+.comprobante p { margin: 0; }
+.comprobante p.doc-nota { margin-top: 1.5rem; }
+.comprobante td.doc-importe { white-space: nowrap; }
+.comp-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding-bottom: .9rem; border-bottom: 2px solid #111; }
+.comp-marca { font-size: 1.2rem; font-weight: 800; }
+.comp-numero { text-align: right; }
+.documento .comp-numero h1 { font-size: 1.05rem; text-align: right; margin: 0; }
+.comp-anulado { margin: .9rem 0 0 !important; padding: .5rem; border: 2px solid #a83e38; color: #a83e38; font-weight: 800; text-align: center; }
+.comp-importe { display: flex; flex-direction: column; align-items: center; margin: 1rem 0 0; padding: .8rem; border: 1px solid #cbd2dc; border-radius: .5rem; background: #f6f8fb; }
+.comp-importe span { font-size: .8rem; color: #4b5563; }
+.comp-importe strong { font-size: 2rem; line-height: 1.25; }
+.comp-importe small { font-size: .78rem; text-align: center; }
+.comp-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+.comp-datos { margin: 0; font-size: .9rem; }
+.comp-datos div { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px solid #e5e9f0; }
+.comp-datos dt { color: #4b5563; }
+.comp-datos dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.comp-tabla { overflow-x: auto; }
+.documento .comp-tabla table { font-size: .85rem; }
+.documento .comp-tabla th.doc-importe { text-align: right; }
+
+@media screen and (max-width: 600px) {
+  .comprobante { padding: 1.25rem 1rem; }
+  .comp-dos { grid-template-columns: minmax(0, 1fr); }
+  .documento .comp-tabla table { font-size: .75rem; }
+  .documento .comp-tabla th, .documento .comp-tabla td { padding: .3rem; }
+  .comp-numero, .documento .comp-numero h1 { text-align: left; }
+}
+
 @media print {
   body * { visibility: hidden; }
   .documento, .documento * { visibility: visible; }
   .documento { position: absolute; inset: 0; border: 0; max-width: none; padding: 0; }
-  .doc-acciones { display: none !important; }
+  .doc-acciones, .doc-aviso { display: none !important; }
+  .comprobante { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

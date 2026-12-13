@@ -1,0 +1,101 @@
+// Reglas puras de la lista de cuotas por cobrar (sin I/O, testeable).
+// Fechas de negocio en America/Lima como texto 'YYYY-MM-DD'; la semana es lunes–domingo.
+//
+//   * Entra una cuota con deuda pendiente cuyo vencimiento sea <= al mayor entre
+//     el fin del mes y el fin de la semana.
+//   * Colores: ROJO vencida · AMARILLO vence hoy · VERDE vence después de hoy y
+//     dentro de la semana · sin color el resto.
+
+import { rangoSemana } from '../cartera/logica.js';
+
+const UMBRAL = 0.005;
+
+// Primer y último día del mes de `hoy`.
+export function rangoMes(hoy) {
+  const [anio, mes] = hoy.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, '0');
+  return { inicio: `${anio}-${mm}-01`, fin: `${anio}-${mm}-${String(ultimo).padStart(2, '0')}` };
+}
+
+// Último vencimiento que se lista: el mayor entre el fin del mes y el fin de la semana.
+export function limiteListado(hoy) {
+  const finMes = rangoMes(hoy).fin;
+  const finSemana = rangoSemana(hoy).fin;
+  return finMes > finSemana ? finMes : finSemana;
+}
+
+export function semaforoCuota({ vencimiento, hoy }) {
+  if (vencimiento < hoy) return 'ROJO';
+  if (vencimiento === hoy) return 'AMARILLO';
+  if (vencimiento <= rangoSemana(hoy).fin) return 'VERDE';
+  return null;
+}
+
+// totalAdeudado = saldo + mora de la cuota.
+export function esCuotaListable({ vencimiento, totalAdeudado, hoy }) {
+  return Number(totalAdeudado) > UMBRAL && vencimiento <= limiteListado(hoy);
+}
+
+const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
+
+// Filas { semaforo, diasAtraso, vencimiento }: rojas (más atrasadas primero),
+// amarillas, verdes y el resto; dentro de cada grupo, por vencimiento.
+export function compararCuotas(a, b) {
+  const oa = ORDEN[a.semaforo] ?? 3;
+  const ob = ORDEN[b.semaforo] ?? 3;
+  if (oa !== ob) return oa - ob;
+  if (a.semaforo === 'ROJO' && a.diasAtraso !== b.diasAtraso) return b.diasAtraso - a.diasAtraso;
+  return a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0;
+}
+
+// --- Búsqueda de cuotas por cliente (cualquier sucursal y estado de préstamo) ---
+
+// Etiquetas de la fila, en orden fijo: PAGADA, JUDICIAL, OTRA_SUCURSAL.
+export function etiquetasCuota({ judicial, otraSucursal, totalAdeudado }) {
+  const etiquetas = [];
+  if (Number(totalAdeudado) <= UMBRAL) etiquetas.push('PAGADA');
+  if (judicial) etiquetas.push('JUDICIAL');
+  if (otraSucursal) etiquetas.push('OTRA_SUCURSAL');
+  return etiquetas;
+}
+
+// Solo se cobra una cuota con deuda de un préstamo ACTIVO que no esté en vía judicial.
+export function esCobrable({ estadoPrestamo, judicial, totalAdeudado }) {
+  return estadoPrestamo === 'ACTIVO' && !judicial && Number(totalAdeudado) > UMBRAL;
+}
+
+// NEGRO: sin deuda; si no, el semáforo normal (ROJO/AMARILLO/VERDE/null).
+export function semaforoBusqueda({ vencimiento, totalAdeudado, hoy }) {
+  if (Number(totalAdeudado) <= UMBRAL) return 'NEGRO';
+  return semaforoCuota({ vencimiento, hoy });
+}
+
+// Orden y tope de la búsqueda: primero las filas con deuda (compararCuotas), luego las
+// pagadas (NEGRO) por vencimiento; empate final por cuotaId para que el corte sea estable.
+export function ordenarBusqueda(filas, tope) {
+  const porId = (a, b) => (a.cuotaId < b.cuotaId ? -1 : a.cuotaId > b.cuotaId ? 1 : 0);
+  const conDeuda = filas.filter((f) => f.semaforo !== 'NEGRO')
+    .sort((a, b) => compararCuotas(a, b) || porId(a, b));
+  const pagadas = filas.filter((f) => f.semaforo === 'NEGRO').sort((a, b) =>
+    (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0) || porId(a, b));
+  const todas = [...conDeuda, ...pagadas];
+  return { filas: todas.slice(0, tope), truncado: todas.length > tope };
+}
+
+// Tarjeta del fondo para prestar de una sucursal a partir de `fondo_sucursal`.
+// null si la función no devolvió datos para esa sucursal.
+export function armarFondo(sucursal, fondo, sucursalPropiaId) {
+  if (!fondo) return null;
+  return {
+    sucursalId: sucursal.id,
+    codigo: sucursal.codigo,
+    nombre: sucursal.nombre,
+    propia: sucursal.id === sucursalPropiaId,
+    capitalAsignado: Number(fondo.capital_asignado),
+    desembolsado: Number(fondo.desembolsado),
+    reservado: Number(fondo.reservado),
+    cobrado: Number(fondo.cobrado),
+    disponible: Number(fondo.disponible),
+  };
+}
