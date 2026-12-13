@@ -6,9 +6,9 @@
 import { palabrasBusqueda } from "../cartera/logica.js";
 
 // Palabras del nombre sin comodines de LIKE ni caracteres que alteren el filtro .or()
-// de PostgREST. Vacío si no queda ninguna.
+// de PostgREST (coma, paréntesis, comillas y dos puntos). Vacío si no queda ninguna.
 export function palabrasNombre(texto) {
-  return palabrasBusqueda(String(texto ?? "").replace(/[%_*\\,()]/g, " ").replace(/\s+/g, " ").trim());
+  return palabrasBusqueda(String(texto ?? "").replace(/[%_*\\,():"]/g, " ").replace(/\s+/g, " ").trim());
 }
 
 // Un nombre es buscable si tras limpiarlo quedan al menos 3 letras en total.

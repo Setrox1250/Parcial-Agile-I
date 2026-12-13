@@ -13,3 +13,11 @@ Deno.test('nombre buscable: al menos 3 letras tras limpiar', () => {
   assertEquals(nombreBuscable('ab c'), true);
   assertEquals(nombreBuscable('Mar_'), true);
 });
+
+Deno.test('comillas y dos puntos se limpian: PostgREST las rechazaría en el filtro or', () => {
+  assertEquals(palabrasNombre('ab"c'), ['ab', 'c']);
+  assertEquals(palabrasNombre('a:b'), ['a', 'b']);
+  assertEquals(palabrasNombre('Ana "la" Pérez: (x)'), ['Ana', 'la', 'Pérez', 'x']);
+  for (const q of ['"""', ':::', '":"']) assertEquals(palabrasNombre(q), [], q);
+  assertEquals(nombreBuscable('"a":'), false);
+});
