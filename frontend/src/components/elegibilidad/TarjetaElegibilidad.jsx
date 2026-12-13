@@ -15,7 +15,7 @@ const MOTIVOS = {
     'Discrepancia de identidad pendiente de corrección autorizada: originación bloqueada.',
   BLOQUEADO_REPRESENTACION_EMPRESA:
     'La empresa requiere un representante con DNI validado y facultades comprobadas antes de originar.',
-  BLOQUEADO_TITULAR_RUC10: 'El titular del RUC 10 debe tener su DNI revisado y sus facultades acreditadas.',
+  BLOQUEADO_TITULAR_RUC10: 'Verifica que el DNI corresponda al titular del RUC 10 y que tenga facultades acreditadas.',
   DNI_REVISION_PRESENCIAL_PENDIENTE: 'Se requiere la revisión presencial del DNI de hoy.',
   BLOQUEADO_REPRESENTANTE_CON_CREDITO_EMPRESA:
     'Es representante de una empresa con un crédito vigente: no puede tomar un préstamo personal mientras la empresa tenga uno.',

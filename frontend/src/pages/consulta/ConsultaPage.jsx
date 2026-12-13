@@ -23,7 +23,7 @@ const MOTIVOS_BLOQUEO = {
     'Representante de una empresa con crédito vigente: no puede tomar un préstamo personal.',
   BLOQUEADO_REPRESENTACION_EMPRESA:
     'Empresa sin representante con DNI validado y facultades comprobadas.',
-  BLOQUEADO_TITULAR_RUC10: 'El titular del RUC 10 requiere DNI revisado y facultades acreditadas.',
+  BLOQUEADO_TITULAR_RUC10: 'Verifica el DNI y las facultades acreditadas del titular del RUC 10.',
   DNI_REVISION_PRESENCIAL_PENDIENTE: 'Se requiere la revisión presencial del DNI de hoy.',
   BLOQUEADO_AUDITADO: 'La ficha está bloqueada por decisión autorizada.',
 }

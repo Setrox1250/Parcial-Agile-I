@@ -46,6 +46,24 @@ cp ../.env.example .env   # completar con los valores de tu proyecto Supabase
 npm run dev
 ```
 
+### Demostración de préstamos en la web
+
+En una base de evaluación con el modo demo activo, **Nuevo crédito** y
+**Empresa** permiten continuar sin revisión presencial y elegir una fecha
+desde el 01/01/2000 hasta hoy en Lima. Se conservan la validación de identidad,
+la acreditación del representante, el cupo y los bloqueos por deuda.
+
+En **Fechas de prueba**, elige **Vence hoy** (hace 30 días), **1 día de mora**
+(hace 31 días) o **Judicial** (hace 400 días). Confirma el préstamo y la entrega
+en **Desembolsos**. El último caso abre un expediente extrajudicial y aparece
+solo al buscar al cliente en **Resumen**. Usa clientes distintos si la mora
+del primer préstamo bloquea otra solicitud.
+
+El indicador `public.configuracion_originacion.modo_demo` está desactivado
+por defecto. Solo el propietario de la base de evaluación debe cambiarlo.
+Al desactivarlo y recargar la web vuelven el cotejo y la fecha de hoy obligatoria.
+El cambio conserva los préstamos registrados y las revisiones previas.
+
 ### Demo local de originación
 
 Con Docker en ejecución, inicia la base aislada y carga el DNI de prueba:

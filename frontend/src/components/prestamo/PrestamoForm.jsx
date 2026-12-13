@@ -8,7 +8,7 @@ import { previewCronograma, originarPrestamo } from '../../services/prestamos.js
 import { consultarElegibilidad } from '../../services/elegibilidad.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { hoyLocal } from '../../utils/dinero.js'
+import { fechasDemo, hoyLima } from '../../utils/fechasPrestamo.js'
 import './prestamo.css'
 
 const PLAZO_DIAS = 30
@@ -29,7 +29,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
 
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
-  const hoy = hoyLocal()
+  const hoy = hoyLima()
+  const casos = permiteFechaAnterior ? fechasDemo(hoy) : []
   const [fecha, setFecha] = useState(hoy)
   const [sucursalId, setSucursalId] = useState('')
   const [sucursales, setSucursales] = useState([])
@@ -74,6 +75,12 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     setPreview(null)
   }
 
+  function cambiarFecha(valor) {
+    setFecha(valor)
+    setErrores((previos) => ({ ...previos, fecha: undefined, preview: undefined }))
+    invalidarPreview()
+  }
+
   function validarCliente() {
     const nuevos = {}
     const montoNum = Number(monto)
@@ -87,6 +94,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
 
     if (!fecha) {
       nuevos.fecha = 'Ingrese la fecha de originación.'
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha < '2000-01-01') {
+      nuevos.fecha = 'Elige una fecha válida a partir del 01/01/2000.'
     } else if (!permiteFechaAnterior && fecha < hoy) {
       nuevos.fecha = 'La fecha de originación no puede ser anterior a hoy.'
     } else if (fecha > hoy) {
@@ -154,7 +163,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         mensaje: respuesta.data?.idempotente
           ? 'Este préstamo ya había sido registrado con la misma clave (idempotente).'
           : prestamo
-            ? `Se originó un préstamo por ${prestamo.principal} a 30 días (una sola cuota) (estado ${prestamo.estado}).`
+            ? `Se originó un préstamo por ${prestamo.principal} a 30 días (una sola cuota) (estado ${prestamo.estado}). Confirma la entrega en Desembolsos.`
             : 'El préstamo se originó correctamente.',
       })
       onOrigenExitoso?.()
@@ -172,6 +181,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   function reiniciar() {
     setDialogo(null)
     setMonto('')
+    setFecha(hoyLima())
     setPreview(null)
     setErrores({})
     setPaso('datos')
@@ -229,16 +239,34 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             min={permiteFechaAnterior ? '2000-01-01' : hoy}
             max={hoy}
             value={fecha}
-            onChange={(e) => {
-              setFecha(e.target.value)
-              invalidarPreview()
-            }}
+            onChange={(e) => cambiarFecha(e.target.value)}
             disabled={bloqueado}
             error={errores.fecha}
             hint={permiteFechaAnterior
-              ? 'Demo: puedes elegir una fecha anterior. La cuota vence 30 días después.'
+              ? 'Elige hoy o una fecha anterior. La cuota vence 30 días después.'
               : 'Debe ser la fecha de hoy. La cuota vence 30 días después.'}
           />
+
+          {permiteFechaAnterior && (
+            <div className="campo">
+              <span className="campo-fijo-etiqueta">Fechas de prueba</span>
+              <div className="prestamo-acciones" role="group" aria-label="Fechas de prueba">
+                {casos.map((caso) => (
+                  <Boton key={caso.texto} type="button" disabled={bloqueado}
+                    variante={fecha === caso.fecha ? 'primario' : 'secundario'}
+                    aria-pressed={fecha === caso.fecha}
+                    onClick={() => cambiarFecha(caso.fecha)}>
+                    {caso.texto}
+                  </Boton>
+                ))}
+              </div>
+              <small className="campo-mensaje">
+                {fecha === casos.find((caso) => caso.texto === 'Judicial')?.fecha
+                  ? 'Tras el desembolso, busca al cliente en Resumen para ver la etiqueta Judicial. Se abre un expediente extrajudicial por más de un año de mora.'
+                  : 'Confirma la entrega en Desembolsos para que el préstamo pase a la cartera.'}
+              </small>
+            </div>
+          )}
 
           {esAdmin && (
             <div className={`campo${errores.sucursal ? ' campo--error' : ''}`}>
