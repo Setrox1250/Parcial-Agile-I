@@ -29,7 +29,7 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
   const hayColor = conteo.ROJO + conteo.AMARILLO + conteo.VERDE > 0
   const verLeyenda = !resultados || hayColor
   const visibles = filtrarPorSemaforo(filas, verLeyenda ? filtro : null)
-  const variasSucursales = new Set(filas.map((f) => f.sucursal)).size > 1
+  const mostrarSucursal = resultados || new Set(filas.map((f) => f.sucursal)).size > 1
 
   return (
     <section className="cuotas-tabla" aria-label={resultados ? 'Resultados de la búsqueda' : 'Cuotas por cobrar'}>
@@ -82,6 +82,7 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                 <tr>
                   <th>Estado</th>
                   <th>Cliente</th>
+                  {mostrarSucursal && <th>Sucursal</th>}
                   <th>Vence</th>
                   <th>Cuota</th>
                   <th>Saldo</th>
@@ -104,8 +105,8 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                       <td>
                         {f.prestatario?.nombre ?? '—'}
                         <small className="cartera-detalle">{f.prestatario?.documento ?? '—'}</small>
-                        {variasSucursales && <small className="cartera-detalle">{f.sucursal ?? '—'}</small>}
                       </td>
+                      {mostrarSucursal && <td>{f.sucursal ?? '—'}</td>}
                       <td className="cartera-vence">
                         {fecha(f.vencimiento)}
                         {f.diasAtraso > 0 && <small className="cartera-detalle">{f.diasAtraso} d de atraso</small>}
