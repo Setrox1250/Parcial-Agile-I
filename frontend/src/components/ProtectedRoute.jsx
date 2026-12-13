@@ -8,7 +8,8 @@ export function ProtectedRoute() {
 
   if (cargando) return <div className="cargando">Cargando sesión…</div>
   if (!usuario) return <Navigate to="/login" replace state={{ desde: location }} />
-  return <Outlet />
+  // Al cambiar de cuenta, rol o sede, descartar los datos del contexto anterior.
+  return <Outlet key={`${usuario.auth_user_id}:${usuario.rol}:${usuario.sucursal_id}`} />
 }
 
 // Restringe rutas a roles concretos (la validación final siempre es del backend).

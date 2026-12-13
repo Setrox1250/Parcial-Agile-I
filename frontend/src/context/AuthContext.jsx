@@ -1,57 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase, llamarFuncion } from '../services/supabase'
+import { crearControlSesion } from './controlSesion.js'
 
 const AuthContext = createContext(null)
 
-// La sesión viene de Supabase Auth; el rol y la sucursal SIEMPRE desde
-// la Edge Function quien-soy (CA-01: nunca desde el formulario).
+// La sesión viene de Supabase Auth; el rol y la sucursal desde quien-soy.
 export function AuthProvider({ children }) {
-  const [usuario, setUsuario] = useState(null)
-  const [cargando, setCargando] = useState(true)
-  const [errorSesion, setErrorSesion] = useState(null)
-
-  const cargarPerfil = useCallback(async () => {
-    try {
-      const data = await llamarFuncion('quien-soy')
-      setUsuario(data.usuario)
-      setErrorSesion(null)
-    } catch (e) {
-      setUsuario(null)
-      setErrorSesion(e.message)
-    } finally {
-      setCargando(false)
-    }
-  }, [])
+  const [sesion, setSesion] = useState({ usuario: null, cargando: true, errorSesion: null })
+  const control = useMemo(() => crearControlSesion(() => llamarFuncion('quien-soy'), setSesion), [])
 
   useEffect(() => {
-    let cancelado = false
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (cancelado) return
-      if (session) {
-        cargarPerfil()
-      } else {
-        setUsuario(null)
-        setCargando(false)
-      }
-    })
-
-    const { data: suscripcion } = supabase.auth.onAuthStateChange((evento) => {
-      if (cancelado) return
-      if (evento === 'SIGNED_IN') {
-        setCargando(true)
-        cargarPerfil()
-      } else if (evento === 'SIGNED_OUT') {
-        setUsuario(null)
-        setCargando(false)
-      }
-    })
-
+    // INITIAL_SESSION entrega también la sesión recuperada al abrir la aplicación.
+    const { data } = supabase.auth.onAuthStateChange(control.notificar)
     return () => {
-      cancelado = true
-      suscripcion.subscription.unsubscribe()
+      data.subscription.unsubscribe()
+      control.invalidar()
     }
-  }, [cargarPerfil])
+  }, [control])
 
   const entrar = useCallback(async (email, password) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -59,13 +24,13 @@ export function AuthProvider({ children }) {
   }, [])
 
   const salir = useCallback(async () => {
-    await supabase.auth.signOut()
-    setUsuario(null)
+    const { error } = await supabase.auth.signOut()
+    if (error) throw error
   }, [])
 
   const valor = useMemo(
-    () => ({ usuario, cargando, errorSesion, entrar, salir, recargarPerfil: cargarPerfil }),
-    [usuario, cargando, errorSesion, entrar, salir, cargarPerfil],
+    () => ({ ...sesion, entrar, salir, recargarPerfil: control.recargar }),
+    [sesion, entrar, salir, control],
   )
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>
