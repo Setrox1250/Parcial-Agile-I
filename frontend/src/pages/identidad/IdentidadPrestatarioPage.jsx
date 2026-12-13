@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useAuth } from '../../context/AuthContext.jsx'
 import DniForm from '../../components/identidad/DniForm.jsx'
 import ResultadoIdentidad from '../../components/identidad/ResultadoIdentidad.jsx'
 import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
@@ -15,6 +16,7 @@ import './identidad.css'
 // HU-05: tras verificar identidad y cupo (HU-04), el supervisor origina el
 // préstamo con vista previa de cronograma en la misma página (state local).
 export default function IdentidadPrestatarioPage() {
+  const { usuario } = useAuth()
   const [consultando, setConsultando] = useState(false)
   const [resultado, setResultado] = useState(null)
   const [paso, setPaso] = useState('identidad')
@@ -33,7 +35,6 @@ export default function IdentidadPrestatarioPage() {
     try {
       const respuesta = await consultarDni(dni)
       setResultado(respuesta)
-      // La confirmación no se salta: ahí se registra la revisión presencial del DNI.
       if (respuesta.ok) setPaso('confirmacion')
     } catch {
       setResultado({
@@ -76,7 +77,7 @@ export default function IdentidadPrestatarioPage() {
             </Boton>
           </div>
           <ResultadoIdentidad resultado={resultado} onNuevaConsulta={volverAIdentidad} />
-          {resultado.data?.prestatarioId && <RevisionPresencial personaId={resultado.data.prestatarioId} />}
+          {!usuario?.originacion_modo_demo && resultado.data?.prestatarioId && <RevisionPresencial personaId={resultado.data.prestatarioId} />}
           <Tarjeta titulo="Continuar a elegibilidad">
             <p className="nota">
               La identidad fue verificada por el proveedor. Revisa los datos de solo lectura y

@@ -6,6 +6,7 @@
 
 \set ON_ERROR_STOP on
 BEGIN;
+UPDATE public.configuracion_originacion SET modo_demo = false WHERE id;
 
 CREATE FUNCTION pg_temp.assert(p_cond boolean, p_msg text) RETURNS void
 LANGUAGE plpgsql AS $$
@@ -23,7 +24,6 @@ DECLARE
     v_empresa UUID;
     v_eval JSONB;
     v_reserva JSONB;
-    v_actor UUID := gen_random_uuid();
 BEGIN
     -- Persona natural ya validada por HU-02.
     INSERT INTO public.prestatarios (tipo, estado)
@@ -76,17 +76,20 @@ BEGIN
     );
 
     v_eval := public.evaluar_elegibilidad(v_empresa, 100);
-    PERFORM pg_temp.assert(NOT (v_eval->>'elegible')::boolean AND (v_eval->'bloqueos') @> '["DNI_REVISION_PRESENCIAL_PENDIENTE"]'::jsonb,
-        'facultades sin revisión presencial del DNI no habilitan el crédito');
-    INSERT INTO auth.users(id,email) VALUES(v_actor,v_actor::text || '@example.invalid');
-    INSERT INTO public.perfiles(auth_user_id,nombre_visible,rol,sucursal_id)
-    VALUES(v_actor,'Prueba','SUPERVISOR_FINANCIERO',(SELECT id FROM public.sucursales WHERE codigo = 'TRU'));
-    PERFORM public.registrar_revision_dni(v_persona,(now() AT TIME ZONE 'America/Lima')::date,false,v_actor);
-
+    PERFORM pg_temp.assert(
+        NOT (v_eval->>'elegible')::boolean AND (v_eval->'bloqueos') @> '["DNI_REVISION_PRESENCIAL_PENDIENTE"]'::jsonb,
+        'fuera de la demo se mantiene el cotejo presencial'
+    );
+    UPDATE public.configuracion_originacion SET modo_demo = true WHERE id;
     v_eval := public.evaluar_elegibilidad(v_empresa, 100);
     PERFORM pg_temp.assert(
         (v_eval->>'elegible')::boolean,
-        'representante DNI validado y facultades comprobadas habilita la empresa'
+        'en la demo, DNI validado y facultades acreditadas habilitan la empresa'
+    );
+
+    PERFORM pg_temp.assert(
+        EXISTS (SELECT 1 FROM public.representantes_para_prestamo(v_empresa) WHERE persona_id = v_persona),
+        'el representante acreditado aparece en el selector sin cotejo presencial'
     );
 
     v_reserva := public.reservar_cupo(

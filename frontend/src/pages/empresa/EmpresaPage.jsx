@@ -3,6 +3,7 @@ import RucForm from '../../components/empresa/RucForm.jsx'
 import ResultadoEmpresa from '../../components/empresa/ResultadoEmpresa.jsx'
 import RevisionPresencial from '../../components/identidad/RevisionPresencial.jsx'
 import AcreditarRepresentanteForm from '../../components/empresa/AcreditarRepresentanteForm.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
 import TarjetaElegibilidad from '../../components/elegibilidad/TarjetaElegibilidad.jsx'
 import PrestamoForm from '../../components/prestamo/PrestamoForm.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
@@ -17,6 +18,7 @@ import '../identidad/identidad.css'
 // Registro por RUC: razón social, estado/condición y representante se cotejan
 // con la fuente de consulta; sin representante comprobado no se origina (CA-08).
 export default function EmpresaPage() {
+  const { usuario } = useAuth()
   const [consultando, setConsultando] = useState(false)
   const [confirmandoEmpresa, setConfirmandoEmpresa] = useState(false)
   const [resultado, setResultado] = useState(null)
@@ -244,7 +246,7 @@ export default function EmpresaPage() {
           errorRepresentante={errorRepresentante}
           onNuevaConsulta={() => { setResultado(null); setPaso('empresa') }}
         />
-        {identidadRepresentante?.prestatarioId && <RevisionPresencial personaId={identidadRepresentante.prestatarioId} onGuardado={() => setRevisionElegibilidad((r) => r + 1)} />}
+        {!usuario?.originacion_modo_demo && identidadRepresentante?.prestatarioId && <RevisionPresencial personaId={identidadRepresentante.prestatarioId} onGuardado={() => setRevisionElegibilidad((r) => r + 1)} />}
         <TarjetaElegibilidad
           key={revisionElegibilidad}
           prestatarioId={resultado.data.prestatarioId}

@@ -46,6 +46,18 @@ cp ../.env.example .env   # completar con los valores de tu proyecto Supabase
 npm run dev
 ```
 
+### Demo local de originación
+
+Con Docker en ejecución, inicia la base aislada y carga el DNI de prueba:
+
+```bash
+./scripts/revision-local.sh --dni-demo
+```
+
+En **Nuevo crédito**, busca el DNI de prueba 12345678. En esta base puedes
+continuar sin cotejo presencial y elegir una fecha de originación anterior
+a hoy. La cuota vence 30 días después de la fecha seleccionada.
+
 ### Edge Functions
 
 Requiere el [Supabase CLI](https://supabase.com/docs/guides/cli):

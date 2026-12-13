@@ -61,10 +61,12 @@ Deno.serve(async (req) => {
   }
 
   const admin = createAdminClient();
+  const { data: modoDemo } = await admin.rpc("originacion_modo_demo");
+  const permitirFechaAnterior = modoDemo === true;
 
   // ---------------------------------------------------------------- preview
   if (esPreview) {
-    const { datos, error } = parseCuerpoPreview(cuerpo);
+    const { datos, error } = parseCuerpoPreview(cuerpo, permitirFechaAnterior);
     if (error) return errorResponse(error, 400, 'VALIDATION_ERROR');
 
     let cuotas;
@@ -86,7 +88,7 @@ Deno.serve(async (req) => {
   }
 
   // ------------------------------------------------------------- originar
-  const { datos, error } = parseCuerpoOriginacion(cuerpo, perfil.rol === 'ADMIN');
+  const { datos, error } = parseCuerpoOriginacion(cuerpo, perfil.rol === 'ADMIN', permitirFechaAnterior);
   if (error) return errorResponse(error, 400, 'VALIDATION_ERROR');
 
   const {

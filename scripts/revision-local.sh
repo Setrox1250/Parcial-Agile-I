@@ -70,6 +70,8 @@ supa migration up --local >>"$DIR/inicio.log" 2>&1 || { tail -20 "$DIR/inicio.lo
 eval "$(supa status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
 sql() { docker exec -i "supabase_db_$PROYECTO" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 "$@"; }
 
+sql -c 'UPDATE public.configuracion_originacion SET modo_demo = true WHERE id;'
+
 if [ "$(sql -Atc 'select count(*) from public.perfiles')" = 0 ]; then
   echo "Cargando usuarios y préstamos de ejemplo…"
   for correo in supervisor@castillo.test admin@castillo.test; do
@@ -89,6 +91,7 @@ fi
 cat <<INFO
 
   Aplicación   http://localhost:$PUERTO
+  Originación  Demo: sin cotejo presencial y con fechas anteriores permitidas
   Supervisor   supervisor@castillo.test   $CLAVE   (Trujillo, caja abierta)
   Admin        admin@castillo.test        $CLAVE
   Pasarela     $PASARELA

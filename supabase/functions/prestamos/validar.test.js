@@ -44,6 +44,9 @@ Deno.test('fechas de originación', () => {
   fechaAnterior.setUTCDate(fechaAnterior.getUTCDate() - 1);
   const ayer = fechaAnterior.toISOString().slice(0, 10);
   assertEquals(parseFecha(ayer).error !== null, true, 'fecha anterior rechazada');
+  assertEquals(parseFecha(ayer, true).fecha, ayer, 'demo admite fecha anterior');
+  assertEquals(parseFecha('2099-01-01', true).error !== null, true, 'demo rechaza fechas futuras');
+  assertEquals(parseFecha('2026-02-31', true).error !== null, true, 'demo rechaza días inexistentes');
   assertEquals(parseFecha('2099-01-01').error !== null, true, 'futura rechazada');
   assertEquals(parseFecha('2026-02-31').error !== null, true, 'día inexistente rechazado');
   assertEquals(parseFecha('no').error !== null, true);
@@ -84,6 +87,15 @@ Deno.test('cuerpo de preview', () => {
   assertEquals(parseCuerpoPreview({ monto: 100, plazoMeses: 61 }).error !== null, true);
   assertEquals(parseCuerpoPreview({ monto: 100, plazoDias: 30 }).datos.plazo, 1);
   assertEquals(parseCuerpoOriginacion({ prestatarioId: UUID, monto: 100, plazoMeses: 12, idempotencyKey: 'clave-12345678' }, false).error !== null, true, 'originar a 12 meses se rechaza');
+});
+
+Deno.test('la fecha histórica se admite en preview y registro solo si el servidor habilita la demo', () => {
+  const fechaOriginacion = '2020-12-10';
+  const cuerpo = { prestatarioId: UUID, monto: 100, fechaOriginacion, idempotencyKey: 'demo-12345678' };
+  assertEquals(parseCuerpoPreview(cuerpo).datos, undefined);
+  assertEquals(parseCuerpoOriginacion(cuerpo, false).datos, undefined);
+  assertEquals(parseCuerpoPreview(cuerpo, true).datos.fecha, fechaOriginacion);
+  assertEquals(parseCuerpoOriginacion(cuerpo, false, true).datos.fecha, fechaOriginacion);
 });
 
 Deno.test('motivos → status HTTP', () => {

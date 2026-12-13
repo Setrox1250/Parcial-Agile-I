@@ -15,6 +15,8 @@ Deno.serve(async (req) => {
 
   const { user, perfil, error } = await requireAuth(req);
   if (error) return error;
+  const admin = createAdminClient();
+  const { data: modoDemo } = await admin.rpc("originacion_modo_demo");
   if (!perfil.sucursal_id) {
     return json({
       usuario: {
@@ -24,11 +26,12 @@ Deno.serve(async (req) => {
         sucursal_id: null,
         sucursal_nombre: null,
         activo: perfil.activo,
+        originacion_modo_demo: modoDemo === true,
       },
     });
   }
 
-  const { data: sucursal, error: sucursalError } = await createAdminClient()
+  const { data: sucursal, error: sucursalError } = await admin
     .from("sucursales")
     .select("nombre")
     .eq("id", perfil.sucursal_id)
@@ -42,6 +45,7 @@ Deno.serve(async (req) => {
       sucursal_id: perfil.sucursal_id,
       sucursal_nombre: sucursalError ? null : sucursal.nombre,
       activo: perfil.activo,
+      originacion_modo_demo: modoDemo === true,
     },
   });
 });

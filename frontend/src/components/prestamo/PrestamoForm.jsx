@@ -20,15 +20,17 @@ const PASOS = [
 
 // Formulario de originación (HU-05 5.4) en dos pasos: condiciones y
 // confirmación del cronograma, con retorno al paso anterior y un único botón
-// de confirmación. Monto PEN, plazo fijo de 30 días (una sola cuota), fecha de hoy y TEA 30 % fija.
+// de confirmación. Monto PEN, plazo fijo de 30 días (una sola cuota), fecha de originación y TEA 30 % fija.
 // ADMIN elige sucursal (RN-30).
 export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const { usuario } = useAuth()
   const esAdmin = usuario?.rol === 'ADMIN'
+  const permiteFechaAnterior = usuario?.originacion_modo_demo === true
 
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
-  const [fecha, setFecha] = useState(hoyLocal())
+  const hoy = hoyLocal()
+  const [fecha, setFecha] = useState(hoy)
   const [sucursalId, setSucursalId] = useState('')
   const [sucursales, setSucursales] = useState([])
   const [errores, setErrores] = useState({})
@@ -83,8 +85,9 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       nuevos.monto = 'El monto no puede exceder S/ 10000.00 (cupo global).'
     }
 
-    const hoy = hoyLocal()
-    if (!fecha || fecha < hoy) {
+    if (!fecha) {
+      nuevos.fecha = 'Ingrese la fecha de originación.'
+    } else if (!permiteFechaAnterior && fecha < hoy) {
       nuevos.fecha = 'La fecha de originación no puede ser anterior a hoy.'
     } else if (fecha > hoy) {
       nuevos.fecha = 'La fecha de originación no puede ser futura.'
@@ -94,7 +97,11 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       nuevos.sucursal = 'Seleccione la sucursal de origen del préstamo.'
     }
     if (!datosRepresentacion) nuevos.representante = errorRepresentacion || 'Esperando la consulta del prestatario.'
-    else if (datosRepresentacion.tipo === 'EMPRESA' && !representanteId) nuevos.representante = 'Seleccione un representante acreditado y con DNI revisado hoy.'
+    else if (datosRepresentacion.tipo === 'EMPRESA' && !representanteId) {
+      nuevos.representante = permiteFechaAnterior
+        ? 'Seleccione un representante acreditado con DNI validado.'
+        : 'Seleccione un representante acreditado y con DNI revisado hoy.'
+    }
 
     setErrores(nuevos)
     return Object.keys(nuevos).length === 0
@@ -219,8 +226,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             id="fecha"
             etiqueta="Fecha de originación"
             type="date"
-            min={hoyLocal()}
-            max={hoyLocal()}
+            min={permiteFechaAnterior ? '2000-01-01' : hoy}
+            max={hoy}
             value={fecha}
             onChange={(e) => {
               setFecha(e.target.value)
@@ -228,7 +235,9 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             }}
             disabled={bloqueado}
             error={errores.fecha}
-            hint="Debe ser la fecha de hoy; el vencimiento se calcula a 30 días."
+            hint={permiteFechaAnterior
+              ? 'Demo: puedes elegir una fecha anterior. La cuota vence 30 días después.'
+              : 'Debe ser la fecha de hoy. La cuota vence 30 días después.'}
           />
 
           {esAdmin && (

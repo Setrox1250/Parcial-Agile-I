@@ -59,8 +59,8 @@ export function parsePlazoCuerpo(cuerpo) {
   return parsePlazo(cuerpo.plazoMeses);
 }
 
-// Fecha de originación opcional (default hoy); debe ser hoy (5.3/5.4.1).
-export function parseFecha(valor) {
+// Fecha de originación en Lima. La fecha histórica solo se admite en modo demo.
+export function parseFecha(valor, permitirFechaAnterior = false) {
   const hoy = hoyLima();
   if (valor === undefined || valor === null || valor === '') {
     return { fecha: hoy, error: null };
@@ -68,7 +68,7 @@ export function parseFecha(valor) {
   if (!esFechaCalendario(valor) || Number(valor.slice(0, 4)) < 2000) {
     return { fecha: null, error: 'La fecha de originación debe ser una fecha válida (YYYY-MM-DD).' };
   }
-  if (valor < hoy) {
+  if (!permitirFechaAnterior && valor < hoy) {
     return { fecha: null, error: 'La fecha de originación no puede ser anterior a hoy.' };
   }
   if (valor > hoy) {
@@ -78,7 +78,7 @@ export function parseFecha(valor) {
 }
 
 // Cuerpo del POST /prestamos. esAdmin controla si sucursalId es requerido.
-export function parseCuerpoOriginacion(cuerpo, esAdmin) {
+export function parseCuerpoOriginacion(cuerpo, esAdmin, permitirFechaAnterior = false) {
   if (!cuerpo || typeof cuerpo !== 'object') {
     return { error: 'Cuerpo JSON inválido.' };
   }
@@ -96,7 +96,7 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin) {
   const { plazo, error: errorPlazo } = parsePlazoCuerpo(cuerpo);
   if (errorPlazo) return { error: errorPlazo };
 
-  const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion);
+  const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion, permitirFechaAnterior);
   if (errorFecha) return { error: errorFecha };
 
   if (typeof cuerpo.idempotencyKey !== 'string' || cuerpo.idempotencyKey.trim().length < 8) {
@@ -126,7 +126,7 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin) {
 }
 
 // Cuerpo del POST /prestamos/preview (sin idempotencia ni sucursal).
-export function parseCuerpoPreview(cuerpo) {
+export function parseCuerpoPreview(cuerpo, permitirFechaAnterior = false) {
   if (!cuerpo || typeof cuerpo !== 'object') {
     return { error: 'Cuerpo JSON inválido.' };
   }
@@ -137,7 +137,7 @@ export function parseCuerpoPreview(cuerpo) {
   const { plazo, error: errorPlazo } = parsePlazoCuerpo(cuerpo);
   if (errorPlazo) return { error: errorPlazo };
 
-  const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion);
+  const { fecha, error: errorFecha } = parseFecha(cuerpo.fechaOriginacion, permitirFechaAnterior);
   if (errorFecha) return { error: errorFecha };
 
   return { datos: { monto, plazo, fecha }, error: null };

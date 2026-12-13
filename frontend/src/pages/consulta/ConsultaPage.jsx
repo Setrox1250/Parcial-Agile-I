@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
 import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
@@ -201,6 +202,7 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
 }
 
 export default function ConsultaPage() {
+  const { usuario } = useAuth()
   const navegar = useNavigate()
   const [searchParams] = useSearchParams()
   const filtroURL = searchParams.get('q') ?? searchParams.get('dni') ?? searchParams.get('ruc') ?? ''
@@ -377,7 +379,7 @@ export default function ConsultaPage() {
                     La consulta de identidad no comprueba la vigencia registral del DNI.
                   </Alerta>
                 )}
-                {cliente.tipo === 'PERSONA_NATURAL' && <RevisionPresencial personaId={cliente.id} onGuardado={() => { setRevisionDni((r) => r + 1); actualizarHistorial() }} />}
+                {!usuario?.originacion_modo_demo && cliente.tipo === 'PERSONA_NATURAL' && <RevisionPresencial personaId={cliente.id} onGuardado={() => { setRevisionDni((r) => r + 1); actualizarHistorial() }} />}
                 <TarjetaElegibilidad key={`${cliente.id}-${elegibilidad?.ocupado}-${revisionDni}`} prestatarioId={cliente.id} />
               </div>
 
