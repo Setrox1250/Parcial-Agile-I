@@ -16,6 +16,7 @@ import PagoEnLinea from './PagoEnLinea.jsx'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
 import { correoValido } from '../../utils/correo.js'
+import { montoSugerido, descuentoRedondeo } from '../../utils/dinero.js'
 import { EMPRESA, RECEPTOR } from '../../utils/receptor.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
@@ -74,8 +75,9 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const [cuotas, setCuotas] = useState(cuotasIniciales)
   const [cargandoCuotas, setCargandoCuotas] = useState(false)
   const [seleccion, setSeleccion] = useState(siguienteInicial ? [siguienteInicial.numero] : [])
-  const [monto, setMonto] = useState(siguienteInicial ? siguienteInicial.totalAdeudado.toFixed(2) : '')
-  const [medio, setMedio] = useState(usuario?.rol === 'ADMIN' ? 'TRANSFERENCIA' : 'EFECTIVO')
+  const medioInicial = usuario?.rol === 'ADMIN' ? 'TRANSFERENCIA' : 'EFECTIVO'
+  const [monto, setMonto] = useState(siguienteInicial ? montoSugerido(siguienteInicial.totalAdeudado, medioInicial) : '')
+  const [medio, setMedio] = useState(medioInicial)
   const [referencia, setReferencia] = useState('')
   const [email, setEmail] = useState('')
   const [opcionesEnLinea, setOpcionesEnLinea] = useState([])
@@ -125,6 +127,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     .filter((c) => seleccion.includes(c.numero))
     .reduce((total, c) => total + c.totalAdeudado, 0)
   const saldoPendiente = cuotas.reduce((total, c) => total + c.totalAdeudado, 0)
+  // Efectivo: el cobro se redondea hacia abajo a S/ 0.10 y la diferencia no se cobra.
+  const redondeo = descuentoRedondeo({ seleccionado, monto, medio })
   const siguienteCuota = cuotasPendientes[0]
   const requiereReferencia = medio === 'TRANSFERENCIA' || medio === 'YAPE'
   const enLinea = opcionesEnLinea.find((o) => o.valor === medio) ?? null
@@ -183,7 +187,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     const sig = lista.find((c) => c.totalAdeudado > 0)
     setCuotas(lista)
     setSeleccion(sig ? [sig.numero] : [])
-    setMonto(sig ? sig.totalAdeudado.toFixed(2) : '')
+    setMonto(sig ? montoSugerido(sig.totalAdeudado, medio) : '')
   }
 
   async function cambiarPrestamo(evento) {
@@ -238,7 +242,13 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     const total = cuotasPendientes
       .filter((c) => nuevaSeleccion.includes(c.numero))
       .reduce((suma, c) => suma + c.totalAdeudado, 0)
-    setMonto(total ? total.toFixed(2) : '')
+    setMonto(total ? montoSugerido(total, medio) : '')
+  }
+
+  // Al cambiar de medio, si el monto es el sugerido (no lo editó el usuario) se recalcula.
+  function cambiarMedio(nuevo) {
+    if (monto === montoSugerido(seleccionado, medio)) setMonto(montoSugerido(seleccionado, nuevo))
+    setMedio(nuevo)
   }
 
   function revisar(evento) {
@@ -513,12 +523,17 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 onFocus={(e) => e.target.select()}
                 required
               />
+              {redondeo > 0 && (
+                <span className="cobranza-monto-sugerido">
+                  Redondeo a favor del cliente: − {PEN.format(redondeo)} (la cuota queda pagada)
+                </span>
+              )}
             </label>
 
             <SelectorMedio
               opciones={opcionesMedio}
               valor={medio}
-              onChange={setMedio}
+              onChange={cambiarMedio}
               disabled={enviando}
             />
 
@@ -583,7 +598,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               <div><dt>Monto</dt><dd>{PEN.format(Number(monto))}</dd></div>
               <div><dt>Medio</dt><dd>{nombreMedioElegido}</dd></div>
               {requiereReferencia && <div><dt>Referencia</dt><dd>{referencia.trim()}</dd></div>}
-              <div><dt>Saldo restante</dt><dd>{PEN.format(Math.max(0, Math.round((saldoPendiente - Number(monto)) * 100) / 100))}</dd></div>
+              <div><dt>Saldo restante</dt><dd>{PEN.format(Math.max(0, Math.round((saldoPendiente - Number(monto) - redondeo) * 100) / 100))}</dd></div>
             </dl>
             {enLinea && (
               <PagoEnLinea
