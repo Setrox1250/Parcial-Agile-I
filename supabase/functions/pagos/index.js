@@ -24,7 +24,7 @@
 // pago ya registrado lo decide ../_shared/permisos_pago.js (también lo usa
 // `documentos` para el comprobante): ver el pago, ADMIN, quien lo registró o la
 // sucursal del préstamo o del registrante; verificar una transferencia, lo mismo
-// salvo que quien la registró no la confirma.
+// (quien la registró también puede confirmarla).
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
 import { requireAuth, requireRole } from "../_shared/auth.js";
@@ -96,7 +96,6 @@ function formatearPago(p, mapaFichas, perfil) {
     referencia: p.referencia,
     estado: p.estado,
     registradoEn: p.registrado_en,
-    // Quien registra un abono no puede confirmarlo.
     registradoPorMi: p.registra === perfil.auth_user_id,
     confirmadoEn: p.confirmado_en,
     imputadoEn: p.imputado_en,
@@ -394,17 +393,8 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
     sucursalRegistrante,
     registra: pago.registra ?? null,
   };
-  // Rechazar y reversar no mueven saldo a favor de nadie: la regla "quien
-  // registró no confirma" solo aplica a CONFIRMAR (la base la repite).
-  if (!puedeVerificarPago(perfil, { ...acceso, registra: accion === "CONFIRMAR" ? acceso.registra : null })) {
-    if (accion === "CONFIRMAR" && acceso.registra === perfil.auth_user_id
-      && puedeVerificarPago(perfil, { ...acceso, registra: null })) {
-      return errorResponse(
-        "Otro usuario debe confirmar este abono: usted lo registró.",
-        403,
-        "VERIFICADOR_ES_REGISTRADOR",
-      );
-    }
+  // Quien registró el abono también puede confirmarlo o rechazarlo (decisión dic-2026).
+  if (!puedeVerificarPago(perfil, acceso)) {
     return errorResponse("Operación no permitida fuera de su sucursal", 403, "FORBIDDEN_BRANCH");
   }
 
@@ -438,13 +428,6 @@ async function verificar(admin, perfil, pagoId, body, correlacion) {
     }
     if (data.motivo === "MONTO_EXCEDE_SALDO") {
       return errorResponse("El monto de la transferencia supera el saldo pendiente actual.", 409, data.motivo);
-    }
-    if (data.motivo === "VERIFICADOR_ES_REGISTRADOR") {
-      return errorResponse(
-        "Otro usuario debe confirmar este abono: usted lo registró.",
-        403,
-        "VERIFICADOR_ES_REGISTRADOR",
-      );
     }
     if (data.motivo === "ESTADO_NO_VERIFICABLE") {
       return errorResponse(

@@ -552,7 +552,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                   ? 'Se abrirá la página de pago de Flow en otra pestaña con el QR: el cliente lo escanea con Yape, Plin o su banca móvil y confirma el pago. El pago se confirma solo cuando Flow lo notifica.'
                   : enLinea
                     ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
-                    : 'Yape y transferencia quedan pendientes hasta que otro usuario verifique el abono; el saldo y el comprobante se generan al confirmar (RN-23).'}
+                    : 'Yape y transferencia quedan pendientes hasta que se verifique el abono en el banco; el saldo y el comprobante se generan al confirmar (RN-23).'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
@@ -601,7 +601,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                 ? 'Este cobro ya estaba registrado: no se duplicó (idempotencia).'
                 : resultado.pago.estado === 'CONFIRMADO'
                   ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado.`
-                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: otro usuario debe verificar el abono.`}
+                  : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: queda pendiente hasta verificar el abono en el banco.`}
             </p>
             <p className="cargando">
               Cada cobro confirmado se aplica primero a la mora, luego al capital y a los intereses, y genera un comprobante para el cliente.

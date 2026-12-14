@@ -159,7 +159,7 @@ export default function CobranzasPage({ registro = false }) {
           <h2>Registrar cobro</h2>
           <p className="cargando">
             Efectivo y Yape por Mercado Pago se confirman al registrarlos; la transferencia CCI queda en verificación
-            hasta que se valide el voucher o otro usuario confirme el abono contra el banco (RN-23). Mientras tanto
+            hasta que se valide el voucher o se confirme el abono contra el banco (RN-23). Mientras tanto
             no baja la deuda. Cada pago confirmado genera su comprobante.
           </p>
         </div>
@@ -203,8 +203,6 @@ export default function CobranzasPage({ registro = false }) {
                     <ValidarVoucher compacto pagoId={p.id} medio={p.medio} onValidado={() => cargar()} />
                     {p.medio === 'YAPE' ? (
                       <span className="etiqueta">Yape: se confirma al validar el voucher</span>
-                    ) : p.registradoPorMi ? (
-                      <span className="etiqueta">Lo confirma otro usuario</span>
                     ) : (
                       <button
                         type="button"
