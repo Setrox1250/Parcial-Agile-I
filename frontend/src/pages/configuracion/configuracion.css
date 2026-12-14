@@ -8,3 +8,9 @@
 .firma-lienzo-caja { position: relative; width: 100%; max-width: 600px; aspect-ratio: 3 / 1; margin: 0 auto; border: 1px dashed #9ca3af; border-radius: 8px; background: #fff; }
 .firma-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .firma-lienzo-linea { position: absolute; left: 6%; right: 6%; bottom: 22%; border-top: 1px solid #d1d5db; pointer-events: none; }
+
+.modo-rotulo { padding: .1rem .55rem; border-radius: 999px; font-size: .9rem; }
+.modo-rotulo--demo { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.modo-rotulo--produccion { background: #dcfce7; color: #166534; border: 1px solid #22c55e; }
+.modo-lista { margin: 0 0 .5rem; padding-left: 1.2rem; color: #374151; }
+.modo-lista li { margin-bottom: .35rem; }
