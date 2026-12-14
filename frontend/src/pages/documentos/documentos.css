@@ -8,7 +8,8 @@
 .documento ol { padding-left: 1.25rem; }
 .documento li { margin-bottom: .4rem; text-align: justify; }
 .doc-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 4rem; text-align: center; }
-.doc-firmas div { border-top: 1px solid #111; padding-top: .35rem; }
+.doc-firmas div { position: relative; border-top: 1px solid #111; padding-top: .35rem; }
+.doc-firma-img { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); max-width: 80%; max-height: 3.5rem; object-fit: contain; }
 .doc-acciones { display: flex; gap: .75rem; justify-content: center; margin: 1rem 0; }
 .doc-nota { font-size: .8rem; color: #4b5563; text-align: center; margin-top: 1.5rem; }
 

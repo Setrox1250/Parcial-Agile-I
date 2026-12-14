@@ -10,6 +10,7 @@ import {
   puedeCobrar,
   numeroDeCuota,
   esAbonoParcial,
+  textoPagado,
   totalesDe,
 } from '../../utils/tablaCuotas.js'
 import '../../pages/cartera/cartera.css'
@@ -115,6 +116,9 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                         {resultados && etiquetasVisibles(f).map((texto) => (
                           <span key={texto} className="cuotas-etiqueta">{texto}</span>
                         ))}
+                        {!resultados && f.otraSucursal && (
+                          <span className="cuotas-etiqueta">Otra sucursal</span>
+                        )}
                         {esAbonoParcial(f) && (
                           <span className="cuotas-etiqueta cuotas-etiqueta--parcial">Abono parcial</span>
                         )}
@@ -149,7 +153,10 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                           </small>
                         )}
                       </td>
-                      <td><strong>{soles(f.totalAdeudado)}</strong></td>
+                      <td>
+                        <strong>{soles(f.totalAdeudado)}</strong>
+                        {textoPagado(f) && <small className="cartera-detalle cuotas-pagado">{textoPagado(f)}</small>}
+                      </td>
                       <td className="cartera-acciones">
                         {puedeCobrar(f, modo) && (
                           <button

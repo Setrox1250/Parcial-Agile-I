@@ -15,6 +15,7 @@ import MoraPage from './pages/mora/MoraPage'
 import AuditoriaPage from './pages/auditoria/AuditoriaPage'
 import CajaPage from './pages/caja/CajaPage'
 import ReposicionesPage from './pages/caja/ReposicionesPage'
+import ConfiguracionPage from './pages/configuracion/ConfiguracionPage'
 import './App.css'
 import './tema.css'
 
@@ -89,6 +90,7 @@ function App() {
             }
           />
           <Route path="/auditoria" element={<RequireRole roles={['ADMIN']}><AuditoriaPage /></RequireRole>} />
+          <Route path="/configuracion" element={<RequireRole roles={['ADMIN']}><ConfiguracionPage /></RequireRole>} />
           <Route
             path="/usuarios"
             element={

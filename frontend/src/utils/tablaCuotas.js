@@ -41,8 +41,11 @@ export function puedeCobrar(fila, modo) {
   return modo === 'resultados' ? fila.cobrable === true : fila.semaforo !== 'NEGRO'
 }
 
+// Al pasar a pagada, lo que la fila debía se suma a lo que ya se había pagado
+// (el servidor corrige la cifra exacta en la siguiente recarga).
 function aNegro(fila) {
-  return { ...fila, semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0 }
+  const pagado = Math.round((Number(fila.pagado ?? 0) + Number(fila.totalAdeudado ?? 0)) * 100) / 100
+  return { ...fila, semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0, diasAtraso: 0, pagado }
 }
 
 // Combina la tabla que ve el usuario con lo que devolvió el servidor.
@@ -143,4 +146,10 @@ export function resumirCronograma(cuotas, hoy = hoyLima()) {
     else if (String(c.vencimiento ?? '').slice(0, 10) < hoy) vencidas += 1
   }
   return { pagadas, vencidas }
+}
+
+// «Pagado S/ 450.00» en las filas pagadas, donde saldo, mora y total quedan en cero.
+export function textoPagado(fila) {
+  if (fila.semaforo !== 'NEGRO' || !(Number(fila.pagado) > 0)) return null
+  return `Pagado ${soles(fila.pagado)}`
 }

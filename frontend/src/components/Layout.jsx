@@ -58,6 +58,7 @@ const MENU = {
         { a: '/reposiciones', texto: 'Reposiciones' },
         { a: '/auditoria', texto: 'Auditoría' },
         { a: '/usuarios', texto: 'Usuarios' },
+        { a: '/configuracion', texto: 'Configuración' },
       ],
     },
   ],

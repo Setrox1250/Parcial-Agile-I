@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { obtenerContrato } from '../../services/documentos.js'
+import { obtenerConfiguracion } from '../../services/configuracion.js'
 import { soles } from '../../utils/dinero.js'
 import './documentos.css'
 
@@ -18,10 +19,16 @@ export default function ContratoPage() {
   const navegar = useNavigate()
   const [c, setC] = useState(null)
   const [error, setError] = useState(null)
+  const [firma, setFirma] = useState(null)
 
   useEffect(() => {
     obtenerContrato(prestamoId).then((r) => (r.ok ? setC(r.data) : setError(r.error.message)))
   }, [prestamoId])
+
+  // La firma del negocio es opcional: si no se puede cargar, queda la línea en blanco.
+  useEffect(() => {
+    obtenerConfiguracion().then((r) => { if (r.ok) setFirma(r.data.firma) })
+  }, [])
 
   if (error) return <section className="pagina"><div className="aviso aviso-error">{error}</div><button className="btn btn-secundario" onClick={() => navegar(-1)}>Volver</button></section>
   if (!c) return <section className="pagina"><p className="cargando">Cargando contrato…</p></section>
@@ -100,7 +107,9 @@ export default function ContratoPage() {
         <p>En señal de conformidad, las partes firman en dos ejemplares el {fechaLarga(c.fechaOriginacion)}.</p>
 
         <div className="doc-firmas">
-          <div>LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}<br />Firma y sello</div>
+          <div>
+            {firma && <img className="doc-firma-img" src={firma} alt="Firma del negocio" />}
+            LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}<br />Firma y sello</div>
           <div>
             EL PRESTATARIO<br />{empresa && c.representante ? c.representante.nombre : c.prestatario.nombre}<br />
             {empresa && c.representante ? `DNI ${c.representante.documento}` : `${doc} ${c.prestatario.documento}`}<br />Firma

@@ -78,6 +78,10 @@ entrypoint = './functions/cuotas/index.js'
 verify_jwt = true
 entrypoint = './functions/documentos/index.js'
 
+[functions.configuracion]
+verify_jwt = true
+entrypoint = './functions/configuracion/index.js'
+
 [functions.pasarela]
 verify_jwt = true
 entrypoint = './functions/pasarela/index.js'

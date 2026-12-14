@@ -14,7 +14,8 @@ function enGrupos(ids, tamano) {
 // Carga la tabla de cuotas y la mantiene al día: al montar, cada 30 s y al
 // volver a la pestaña. Las filas que ya no llegan del servidor se verifican
 // antes de pintarlas de negro (solo si el servidor confirma el pago).
-export function useCuotasEnVivo() {
+// todas: incluye las cuotas de otras sucursales. Cambiarlo exige montar el hook de nuevo (key).
+export function useCuotasEnVivo({ todas = false } = {}) {
   const [tabla, setTabla] = useState({ filas: [], hoy: null, truncado: false })
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
@@ -36,7 +37,7 @@ export function useCuotasEnVivo() {
       setCargando(false)
     }
 
-    const lista = await listarCuotas()
+    const lista = await listarCuotas({ todas })
     if (!lista.ok) {
       fallar(lista.error.message)
       return
@@ -69,7 +70,7 @@ export function useCuotasEnVivo() {
     setTabla({ filas, hoy: lista.data.hoy ?? null, truncado: lista.data.truncado === true })
     setError(null)
     setCargando(false)
-  }, [])
+  }, [todas])
 
   useEffect(() => {
     montadoRef.current = true

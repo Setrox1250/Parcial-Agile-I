@@ -22,9 +22,10 @@ const INESPERADA = {
   error: { code: 'RESPUESTA_INESPERADA', message: 'Respuesta inesperada del servicio de cuotas.' },
 }
 
-export async function listarCuotas() {
+// todas: también las cuotas de las demás sucursales (para quien no es ADMIN).
+export async function listarCuotas({ todas = false } = {}) {
   try {
-    const cuerpo = await llamarFuncion('cuotas', { path: '' })
+    const cuerpo = await llamarFuncion('cuotas', { path: todas ? '?todas=1' : '' })
     if (Array.isArray(cuerpo?.filas)) return { ok: true, data: cuerpo }
     return INESPERADA
   } catch (error) {

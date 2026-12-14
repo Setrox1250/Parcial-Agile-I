@@ -35,3 +35,5 @@
 
 /* En el modal de cobro el título ya está en la cabecera del modal. */
 .pagina-cabecera--oculta { display: none; }
+.cuotas-pagado { color: #166534; opacity: 1; font-weight: 600; }
+.cuotas-alcance { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; color: #4b5563; }

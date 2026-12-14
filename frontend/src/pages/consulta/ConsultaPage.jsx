@@ -17,6 +17,7 @@ import { listarPrestatarios, obtenerHistorial } from '../../services/consulta.js
 import { estadoCuota as estadoCuotaDerivado } from '../../utils/cobranza.js'
 import { soles } from '../../utils/dinero.js'
 import { descargarContrato } from '../../utils/contrato.js'
+import { obtenerConfiguracion } from '../../services/configuracion.js'
 import './consulta.css'
 
 const MOTIVOS_BLOQUEO = {
@@ -103,7 +104,11 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
               <h4>Cuotas del préstamo</h4>
               <Boton type="button" variante="secundario" onClick={async () => {
                 setErrorPdf(false)
-                try { await descargarContrato(prestamo, cliente) } catch { setErrorPdf(true) }
+                try {
+                  // Si la firma no se puede cargar, el PDF sale con la línea en blanco.
+                  const configuracion = await obtenerConfiguracion()
+                  await descargarContrato(prestamo, cliente, configuracion.ok ? configuracion.data.firma : null)
+                } catch { setErrorPdf(true) }
               }}>
                 Descargar borrador PDF
               </Boton>
