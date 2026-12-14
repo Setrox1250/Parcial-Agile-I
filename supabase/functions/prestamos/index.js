@@ -151,9 +151,25 @@ Deno.serve(async (req) => {
     return errorResponse('Préstamo creado pero no legible', 500, 'INTERNAL_ERROR');
   }
 
+  // La firma se guarda aparte del alta: si falla, el préstamo ya está registrado y no se
+  // deshace; la respuesta lo informa para que la pantalla avise. Una firma ya registrada
+  // (reintento idempotente) no se reemplaza.
+  let firmaPrestatarioGuardada = null;
+  if (datos.firmaPrestatario) {
+    const { data: guardada, error: errorFirma } = await admin.rpc('registrar_firma_prestatario', {
+      p_prestamo_id: prestamo.id, p_firma: datos.firmaPrestatario,
+    });
+    if (errorFirma) console.error('firma_prestatario_no_guardada', { correlacion, error: errorFirma.message });
+    firmaPrestatarioGuardada = !errorFirma && guardada === true;
+  }
+
   await auditar(admin, {
     perfil, correlacion, accion: 'CREAR', entidad: 'prestamos', entidadId: prestamo.id,
-    metadatos: { idempotente: data.idempotente === true, idempotency_key: datos.idempotencyKey },
+    metadatos: {
+      idempotente: data.idempotente === true,
+      idempotency_key: datos.idempotencyKey,
+      con_firma_prestatario: datos.firmaPrestatario !== null,
+    },
   });
 
   if (!data.idempotente) {
@@ -179,6 +195,7 @@ Deno.serve(async (req) => {
       },
       cuotas: data.cuotas,
       idempotente: data.idempotente,
+      firmaPrestatarioGuardada,
     },
     data.idempotente ? 200 : 201,
   );

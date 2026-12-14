@@ -1,5 +1,6 @@
 import { parseConfirmacion } from '../desembolso/validar.js';
 import { MAX_CUOTAS } from '../_shared/cronograma.js';
+import { parseFirma } from '../configuracion/validar.js';
 
 // HU-05: validación del cuerpo de originación/preview de préstamos (CA-13).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,6 +119,14 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin, permitirFechaAnterior = 
   });
   if (errorEntrega) return { error: errorEntrega };
 
+  // La firma del prestatario es opcional; si viene, debe ser un PNG de hasta 300 KB.
+  let firmaPrestatario = null;
+  if (cuerpo.firmaPrestatario != null) {
+    const { firma, error: errorFirma } = parseFirma(cuerpo.firmaPrestatario);
+    if (errorFirma) return { error: errorFirma };
+    firmaPrestatario = firma;
+  }
+
   let sucursalId = null;
   if (esAdmin) {
     if (!esUuid(cuerpo.sucursalId)) {
@@ -136,6 +145,7 @@ export function parseCuerpoOriginacion(cuerpo, esAdmin, permitirFechaAnterior = 
       plazo,
       fecha,
       idempotencyKey: cuerpo.idempotencyKey,
+      firmaPrestatario,
       sucursalId,
     },
     error: null,

@@ -134,7 +134,7 @@ async function enviarPorCorreo(req, admin, perfil, pagoId) {
 async function contrato(admin, perfil, prestamoId) {
   const { data: p, error } = await admin
     .from("prestamos")
-    .select(`id, prestatario_id, sucursal_id, principal, estado, fecha_originacion, desembolsado_en, tea, representante_persona_id, representante_evidencia, prestatarios!inner(${SELECT_FICHA}), sucursales(nombre)`)
+    .select(`id, prestatario_id, sucursal_id, principal, estado, fecha_originacion, desembolsado_en, tea, representante_persona_id, representante_evidencia, firma_prestatario, prestatarios!inner(${SELECT_FICHA}), sucursales(nombre)`)
     .eq("id", prestamoId)
     .maybeSingle();
   if (error) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
@@ -191,6 +191,7 @@ async function contrato(admin, perfil, prestamoId) {
       fechaDesembolso: p.desembolsado_en,
       prestatario: identidad(p.prestatarios),
       representante,
+      firmaPrestatario: p.firma_prestatario ?? null,
       principal: Number(p.principal),
       interes: interesTotal,
       totalAPagar,
