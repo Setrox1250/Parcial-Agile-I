@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
 import { antiguedadPago, normalizarPrestamo } from '../../utils/cobranza.js'
 import { nombreMedio } from '../../utils/medios.js'
+import { RECEPTOR } from '../../utils/receptor.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
@@ -65,7 +66,7 @@ export default function CobranzasPage({ registro = false }) {
       tipo: 'confirmacion',
       titulo: confirma ? 'Confirmar abono' : 'Rechazar abono',
       mensaje: confirma
-        ? `Se confirmará el abono de ${PEN.format(pago.monto)} y el saldo del préstamo se actualizará.`
+        ? `Confirma solo si el abono de ${PEN.format(pago.monto)}${pago.referencia ? ` (operación ${pago.referencia})` : ''} ya aparece acreditado en ${RECEPTOR.cci ? `la cuenta CCI ${RECEPTOR.cci}${RECEPTOR.banco ? ` de ${RECEPTOR.banco}` : ''}` : 'la cuenta que recibe las transferencias'}, revisada en la banca. Al confirmar, el saldo del préstamo se actualiza y se emite el comprobante.`
         : `Se rechazará el abono de ${PEN.format(pago.monto)}; el pago no reducirá saldo.`,
       textoAceptar: confirma ? 'Confirmar abono' : 'Rechazar',
       textoCancelar: 'Cancelar',
