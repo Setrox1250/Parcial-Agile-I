@@ -1,8 +1,16 @@
 import { soles } from './dinero.js'
 
+// Imagen de la firma sobre su línea (x, y), dentro de 70×20 mm y conservando la proporción.
+function ponerFirma(pdf, firma, x, y) {
+  if (!firma) return
+  const { width, height } = pdf.getImageProperties(firma)
+  const escala = Math.min(70 / width, 20 / height)
+  pdf.addImage(firma, 'PNG', x, y - 1 - height * escala, width * escala, height * escala)
+}
+
 // Borrador generado a partir de datos persistidos; no equivale a contrato firmado.
-// firma: PNG en data URL de la firma del negocio (o null: la línea queda en blanco).
-export async function descargarContrato(prestamo, cliente, firma = null) {
+// firma / firmaPrestatario: PNG en data URL del negocio y del prestatario (o null: la línea queda en blanco).
+export async function descargarContrato(prestamo, cliente, firma = null, firmaPrestatario = null) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
@@ -46,12 +54,8 @@ export async function descargarContrato(prestamo, cliente, firma = null) {
   pdf.text(texto, 14, y)
   y += texto.length * 5 + 18
   if (y > 255) { pdf.addPage(); y = 25 }
-  if (firma) {
-    // Cabe en 70×20 mm sobre la línea del negocio, conservando la proporción.
-    const { width, height } = pdf.getImageProperties(firma)
-    const escala = Math.min(70 / width, 20 / height)
-    pdf.addImage(firma, 'PNG', 115, y - 1 - height * escala, width * escala, height * escala)
-  }
+  ponerFirma(pdf, firma, 115, y)
+  ponerFirma(pdf, firmaPrestatario, 14, y)
   pdf.text('_____________________________', 14, y)
   pdf.text('_____________________________', 115, y)
   pdf.text('Firma del prestatario o representante', 14, y + 6)

@@ -19,6 +19,9 @@ export default function VistaCronograma({
   referencia,
   onReferencia,
   permiteEfectivo,
+  firmaPrestatario,
+  onFirmar,
+  onQuitarFirma,
 }) {
   if (!cuotas?.length) return null
 
@@ -131,6 +134,27 @@ export default function VistaCronograma({
         <CampoTexto id="referencia-entrega" etiqueta="N.º de operación de la transferencia"
           value={referencia} onChange={(evento) => onReferencia(evento.target.value)}
           disabled={cargandoConfirmacion} required />
+      )}
+
+      {onFirmar && (
+        <div className="campo">
+          <span className="campo-fijo-etiqueta">Firma del prestatario</span>
+          <div className={`prestamo-firma${firmaPrestatario ? '' : ' prestamo-firma--vacia'}`}>
+            {firmaPrestatario
+              ? <img src={firmaPrestatario} alt="Firma del prestatario" />
+              : 'Aún sin firma: el contrato queda con la línea en blanco.'}
+          </div>
+          <div className="prestamo-acciones">
+            <Boton type="button" variante="secundario" disabled={cargandoConfirmacion} onClick={onFirmar}>
+              {firmaPrestatario ? 'Cambiar firma' : 'Registrar firma'}
+            </Boton>
+            {firmaPrestatario && (
+              <Boton type="button" variante="secundario" disabled={cargandoConfirmacion} onClick={onQuitarFirma}>
+                Quitar firma
+              </Boton>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="cronograma-acciones">

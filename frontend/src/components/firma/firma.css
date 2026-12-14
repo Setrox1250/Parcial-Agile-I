@@ -1,0 +1,3 @@
+.firma-lienzo-caja { position: relative; width: 100%; max-width: 600px; aspect-ratio: 3 / 1; margin: 0 auto; border: 1px dashed #9ca3af; border-radius: 8px; background: #fff; }
+.firma-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.firma-lienzo-linea { position: absolute; left: 6%; right: 6%; bottom: 22%; border-top: 1px solid #d1d5db; pointer-events: none; }

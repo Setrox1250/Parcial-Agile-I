@@ -5,6 +5,7 @@ import Boton from '../ui/Boton.jsx'
 import Alerta from '../ui/Alerta.jsx'
 import Dialogo from '../ui/Dialogo.jsx'
 import VistaCronograma from './VistaCronograma.jsx'
+import FirmaModal from '../firma/FirmaModal.jsx'
 import { previewCronograma, originarPrestamo } from '../../services/prestamos.js'
 import { solicitarReposicion } from '../../services/reposicion.js'
 import { consultarElegibilidad } from '../../services/elegibilidad.js'
@@ -54,6 +55,8 @@ export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso
   const [datosRepresentacion, setDatosRepresentacion] = useState(null)
   const [representanteId, setRepresentanteId] = useState('')
   const [errorRepresentacion, setErrorRepresentacion] = useState('')
+  const [firmaPrestatario, setFirmaPrestatario] = useState(null)
+  const [firmando, setFirmando] = useState(false)
 
   useEffect(() => {
     let vigente = true
@@ -167,6 +170,7 @@ export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso
         metodo,
         referencia: metodo === 'TRANSFERENCIA' ? referencia.trim() : undefined,
         idempotencyKey: clave,
+        firmaPrestatario: firmaPrestatario ?? undefined,
       })
       if (!respuesta.ok) {
         // Sin saldo para entregar efectivo: el asesor puede pedir reposición al administrador.
@@ -202,7 +206,7 @@ export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso
         ],
         mensaje: respuesta.data.idempotente
           ? 'El préstamo ya tenía un desembolso registrado. No se duplicó la entrega.'
-          : `Se activó el préstamo de ${soles(prestamo.principal)} y se registró la entrega ${metodo === 'EFECTIVO' ? 'en efectivo' : 'por transferencia'}. ${vence}`,
+          : `Se activó el préstamo de ${soles(prestamo.principal)} y se registró la entrega ${metodo === 'EFECTIVO' ? 'en efectivo' : 'por transferencia'}. ${vence}${respuesta.data.firmaPrestatarioGuardada === false ? ' No se pudo guardar la firma del prestatario: el contrato saldrá con la línea en blanco.' : ''}`,
       })
       onOrigenExitoso?.()
     } catch (error) {
@@ -237,6 +241,7 @@ export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso
     setClave(crypto.randomUUID())
     setClaveReposicion(crypto.randomUUID())
     setReferencia('')
+    setFirmaPrestatario(null)
     setMonto('')
     setFecha(hoyLima())
     setPreview(null)
@@ -403,6 +408,19 @@ export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso
           onConfirmar={manejarConfirmacion}
           onVolver={() => setPaso('datos')}
           cargandoConfirmacion={cargandoConfirmacion}
+          firmaPrestatario={firmaPrestatario}
+          onFirmar={() => setFirmando(true)}
+          onQuitarFirma={() => setFirmaPrestatario(null)}
+        />
+      )}
+
+      {firmando && (
+        <FirmaModal
+          titulo="Firma del prestatario"
+          eyebrow="NUEVO CRÉDITO"
+          textoGuardar="Usar esta firma"
+          onGuardar={(png) => { setFirmaPrestatario(png); setFirmando(false) }}
+          onCerrar={() => setFirmando(false)}
         />
       )}
 

@@ -57,11 +57,12 @@ export async function originarPrestamo({
   metodo,
   referencia,
   idempotencyKey,
+  firmaPrestatario,
 }) {
   try {
     const cuerpo = await llamarFuncion('prestamos', {
       method: 'POST',
-      body: { prestatarioId, representanteId, monto, cuotas, fechaOriginacion, sucursalId, metodo, referencia, idempotencyKey },
+      body: { prestatarioId, representanteId, monto, cuotas, fechaOriginacion, sucursalId, metodo, referencia, idempotencyKey, firmaPrestatario },
     })
     if (cuerpo?.prestamo) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de préstamos.')

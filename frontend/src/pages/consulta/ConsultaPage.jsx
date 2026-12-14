@@ -18,6 +18,7 @@ import { estadoCuota as estadoCuotaDerivado } from '../../utils/cobranza.js'
 import { soles } from '../../utils/dinero.js'
 import { descargarContrato } from '../../utils/contrato.js'
 import { obtenerConfiguracion } from '../../services/configuracion.js'
+import { obtenerContrato } from '../../services/documentos.js'
 import './consulta.css'
 
 const MOTIVOS_BLOQUEO = {
@@ -106,8 +107,12 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                 setErrorPdf(false)
                 try {
                   // Si la firma no se puede cargar, el PDF sale con la línea en blanco.
-                  const configuracion = await obtenerConfiguracion()
-                  await descargarContrato(prestamo, cliente, configuracion.ok ? configuracion.data.firma : null)
+                  const [configuracion, contrato] = await Promise.all([obtenerConfiguracion(), obtenerContrato(prestamo.id)])
+                  await descargarContrato(
+                    prestamo, cliente,
+                    configuracion.ok ? configuracion.data.firma : null,
+                    contrato.ok ? contrato.data.firmaPrestatario ?? null : null,
+                  )
                 } catch { setErrorPdf(true) }
               }}>
                 Descargar borrador PDF

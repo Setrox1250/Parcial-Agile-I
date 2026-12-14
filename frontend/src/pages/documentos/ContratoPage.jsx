@@ -111,6 +111,7 @@ export default function ContratoPage() {
             {firma && <img className="doc-firma-img" src={firma} alt="Firma del negocio" />}
             LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}<br />Firma y sello</div>
           <div>
+            {c.firmaPrestatario && <img className="doc-firma-img" src={c.firmaPrestatario} alt="Firma del prestatario" />}
             EL PRESTATARIO<br />{empresa && c.representante ? c.representante.nombre : c.prestatario.nombre}<br />
             {empresa && c.representante ? `DNI ${c.representante.documento}` : `${doc} ${c.prestatario.documento}`}<br />Firma
           </div>
