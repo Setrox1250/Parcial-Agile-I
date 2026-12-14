@@ -23,7 +23,7 @@ import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
   limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -86,6 +86,19 @@ function montos(cuota, detalle) {
   return { saldo, mora, totalAdeudado: redondear(saldo + mora) };
 }
 
+// Pagos por transferencia o Yape que esperan verificación, por préstamo.
+// Mientras esperan no bajan la deuda: la fila los muestra como «en verificación».
+async function pagosEnVerificacion(admin, prestamoIds) {
+  const pagos = [];
+  for (const lote of lotes(prestamoIds)) {
+    const { data, error } = await admin.from("pagos")
+      .select("prestamo_id, monto, registrado_en").in("prestamo_id", lote).eq("estado", "PENDIENTE_VERIFICACION");
+    if (error) throw new Error(`pagos pendientes: ${error.message}`);
+    pagos.push(...(data ?? []));
+  }
+  return resumirPendientes(pagos);
+}
+
 // Préstamos con expediente extrajudicial ABIERTO entre los dados.
 async function prestamosJudiciales(admin, prestamoIds) {
   const judiciales = new Set();
@@ -115,9 +128,11 @@ async function listar(admin, perfil, hoy) {
     const pagina = data ?? [];
     if (pagina.length === 0) break;
 
-    const [detalles, judiciales] = await Promise.all([
+    const idsPrestamo = [...new Set(pagina.map((c) => c.prestamo_id))];
+    const [detalles, judiciales, enVerificacion] = await Promise.all([
       saldosYMora(admin, pagina, hoy),
-      prestamosJudiciales(admin, [...new Set(pagina.map((c) => c.prestamo_id))]),
+      prestamosJudiciales(admin, idsPrestamo),
+      pagosEnVerificacion(admin, idsPrestamo),
     ]);
 
     for (const c of pagina) {
@@ -137,6 +152,7 @@ async function listar(admin, perfil, hoy) {
         totalAdeudado: m.totalAdeudado,
         diasAtraso: c.vencimiento < hoy ? diasEntre(c.vencimiento, hoy) : 0,
         semaforo: semaforoCuota({ vencimiento: c.vencimiento, hoy }),
+        verificacion: enVerificacion.get(c.prestamo_id) ?? null,
       });
     }
     if (pagina.length < TAMANO_PAGINA) break;
@@ -170,9 +186,11 @@ async function buscar(admin, perfil, busqueda, hoy) {
     }
   }
 
-  const [detalles, judiciales] = await Promise.all([
+  const idsPrestamo = [...new Set(cuotas.map((c) => c.prestamo_id))];
+  const [detalles, judiciales, enVerificacion] = await Promise.all([
     saldosYMora(admin, cuotas, hoy),
-    prestamosJudiciales(admin, [...new Set(cuotas.map((c) => c.prestamo_id))]),
+    prestamosJudiciales(admin, idsPrestamo),
+    pagosEnVerificacion(admin, idsPrestamo),
   ]);
 
   const filas = cuotas.map((c) => {
@@ -192,6 +210,7 @@ async function buscar(admin, perfil, busqueda, hoy) {
       totalAdeudado: m.totalAdeudado,
       diasAtraso: c.vencimiento < hoy && m.totalAdeudado > UMBRAL_PAGADA ? diasEntre(c.vencimiento, hoy) : 0,
       semaforo: semaforoBusqueda({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy }),
+      verificacion: m.totalAdeudado > UMBRAL_PAGADA ? enVerificacion.get(c.prestamo_id) ?? null : null,
       estadoPrestamo,
       etiquetas: etiquetasCuota({ estadoPrestamo, judicial, otraSucursal, totalAdeudado: m.totalAdeudado }),
       cobrable: esCobrable({ estadoPrestamo, judicial, totalAdeudado: m.totalAdeudado }),

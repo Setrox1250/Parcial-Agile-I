@@ -55,3 +55,19 @@ export function estadoCuota(cuota) {
   if (Number(cuota.abonado) > 0) return 'PARCIAL'
   return 'PENDIENTE'
 }
+
+// Cuánto lleva esperando un pago por verificar. A partir de 24 h es `urgente`:
+// el cliente ya transfirió y el saldo sigue sin bajar.
+export const HORAS_ALERTA_VERIFICACION = 24
+
+export function antiguedadPago(registradoEn, ahora = new Date()) {
+  const inicio = new Date(registradoEn)
+  if (Number.isNaN(inicio.getTime())) return { horas: null, texto: '—', urgente: false }
+  const minutos = Math.max(0, Math.floor((ahora.getTime() - inicio.getTime()) / 60000))
+  const horas = Math.floor(minutos / 60)
+  let texto
+  if (minutos < 60) texto = `hace ${minutos} min`
+  else if (horas < 48) texto = `hace ${horas} h`
+  else texto = `hace ${Math.floor(horas / 24)} días`
+  return { horas, texto, urgente: horas >= HORAS_ALERTA_VERIFICACION }
+}

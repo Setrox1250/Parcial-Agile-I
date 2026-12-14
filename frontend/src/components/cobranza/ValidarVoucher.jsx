@@ -45,7 +45,12 @@ export default function ValidarVoucher({ pagoId, medio, compacto = false, onVali
     const r = await validarVoucher(pagoId, archivo, transferencia ? banco : undefined)
     setEnviando(false)
     if (!r.ok) {
-      const texto = r.error.code === 'VALIDACION_MANUAL' ? TEXTO_MANUAL : r.error.message
+      // Si ValidApi no responde, el pago sigue pendiente: se puede reintentar o confirmar a mano.
+      const texto = r.error.code === 'VALIDACION_MANUAL'
+        ? TEXTO_MANUAL
+        : r.error.code === 'VALIDADOR_ERROR'
+          ? `${r.error.message}. El pago sigue pendiente: puedes reintentar la validación o confirmar el abono a mano contra el banco.`
+          : r.error.message
       setMensaje({ tipo: 'error', texto })
       return
     }

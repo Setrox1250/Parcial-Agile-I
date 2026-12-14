@@ -11,6 +11,7 @@ import {
   filtrarPorSemaforo,
   crearSecuencia,
   cuotaAnteriorPendiente,
+  textoVerificacion,
 } from './tablaCuotas.js'
 
 const fila = (cuotaId, semaforo, cambios = {}) => ({
@@ -201,4 +202,11 @@ test('cuotaAnteriorPendiente: ignora las filas de otros préstamos', () => {
 test('cuotaAnteriorPendiente: la primera cuota no tiene anterior', () => {
   const filas = [fila('a', 'ROJO', { prestamoId: 'P', numero: 1 }), fila('b', 'VERDE', { prestamoId: 'P', numero: 2 })]
   assert.equal(cuotaAnteriorPendiente(filas, 'P', 1), null)
+})
+
+test('textoVerificacion describe los pagos que esperan confirmación', () => {
+  assert.equal(textoVerificacion(null), null)
+  assert.equal(textoVerificacion({ cantidad: 0, monto: 0 }), null)
+  assert.equal(textoVerificacion({ cantidad: 1, monto: 150.1 }), 'En verificación · S/ 150.10')
+  assert.equal(textoVerificacion({ cantidad: 2, monto: 300 }), 'En verificación · 2 pagos · S/ 300.00')
 })

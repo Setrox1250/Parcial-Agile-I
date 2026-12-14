@@ -60,6 +60,20 @@ export function etiquetasCuota({ judicial, otraSucursal, totalAdeudado }) {
   return etiquetas;
 }
 
+// Pagos PENDIENTE_VERIFICACION agrupados por préstamo: { cantidad, monto, desde }.
+// `desde` es el registro más antiguo (ISO); sirve para mostrar cuánto lleva esperando.
+export function resumirPendientes(pagos) {
+  const porPrestamo = new Map();
+  for (const p of pagos ?? []) {
+    const actual = porPrestamo.get(p.prestamo_id) ?? { cantidad: 0, monto: 0, desde: null };
+    actual.cantidad += 1;
+    actual.monto = Math.round((actual.monto + Number(p.monto)) * 100) / 100;
+    if (!actual.desde || p.registrado_en < actual.desde) actual.desde = p.registrado_en;
+    porPrestamo.set(p.prestamo_id, actual);
+  }
+  return porPrestamo;
+}
+
 // Se cobra una cuota con deuda de un préstamo ACTIVO. «Judicial» (expediente
 // extrajudicial) es seguimiento interno: los pagos posteriores se registran con normalidad.
 export function esCobrable({ estadoPrestamo, totalAdeudado }) {

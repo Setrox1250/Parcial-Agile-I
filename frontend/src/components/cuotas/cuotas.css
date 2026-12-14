@@ -9,6 +9,7 @@
   font-size: .75rem;
   white-space: nowrap;
 }
+.cuotas-etiqueta--verificacion { color: #8a5a00; background: #fff6e0; }
 .cuotas-resultados-cabecera {
   display: flex;
   flex-wrap: wrap;

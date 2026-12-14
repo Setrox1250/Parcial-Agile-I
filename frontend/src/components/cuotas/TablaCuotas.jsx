@@ -5,6 +5,7 @@ import {
   etiquetaDe,
   ETIQUETAS,
   etiquetasVisibles,
+  textoVerificacion,
   filtrarPorSemaforo,
   puedeCobrar,
 } from '../../utils/tablaCuotas.js'
@@ -101,6 +102,14 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                         {resultados && etiquetasVisibles(f).map((texto) => (
                           <span key={texto} className="cuotas-etiqueta">{texto}</span>
                         ))}
+                        {textoVerificacion(f.verificacion) && (
+                          <span
+                            className="cuotas-etiqueta cuotas-etiqueta--verificacion"
+                            title="Aún no baja la deuda: se descuenta cuando un responsable confirma el abono."
+                          >
+                            {textoVerificacion(f.verificacion)}
+                          </span>
+                        )}
                       </td>
                       <td>
                         {f.prestatario?.nombre ?? '—'}
