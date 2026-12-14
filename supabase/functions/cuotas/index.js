@@ -9,7 +9,7 @@
 //                                     y, por nombre, 30 clientes (truncado: true si hay más).
 //                                     No incluye préstamos PENDIENTE_DESEMBOLSO ni ANULADO_SIN_DESEMBOLSO.
 //                                     Cada fila trae además totalCuotas (de cuántas es el préstamo),
-//                                     abonado y moraPausada (un pago con atraso detiene la mora el resto del mes).
+//                                     abonado, pagado (total imputado, mora incluida) y moraPausada (un pago con atraso detiene la mora el resto del mes).
 //   GET /cuotas?verificar=<id>,... -> { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] }
 //                                     para confirmar con el servidor qué cuotas quedaron pagadas.
 //   GET /cuotas?fondos=1           -> { fondos: [...] }: fondo para prestar por sucursal (ADMIN: todas las
@@ -24,7 +24,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  moraEnPausa, limiteListado, rangoMes, esCuotaListable, compararCuotas,
+  moraEnPausa, totalPagado, limiteListado, rangoMes, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
@@ -118,6 +118,7 @@ function contexto(c, m, detalle, hoy) {
   return {
     totalCuotas: c.prestamos?.plazo_meses ?? null,
     abonado: m.abonado,
+    pagado: totalPagado(detalle?.pagos),
     moraPausada: m.totalAdeudado > UMBRAL_PAGADA
       && moraEnPausa({ vencimiento: c.vencimiento, hoy, pagos: detalle?.pagos }),
   };

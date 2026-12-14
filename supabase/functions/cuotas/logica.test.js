@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   moraEnPausa, rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes, totalPagado,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -194,4 +194,14 @@ Deno.test('mora en pausa: el mes siguiente se reanuda', () => {
   const pagos = [{ fecha: '2026-11-25', total: 50 }];
   assertEquals(moraEnPausa({ vencimiento: '2026-11-05', hoy: '2026-11-28', pagos }), true);
   assertEquals(moraEnPausa({ vencimiento: '2026-11-05', hoy: '2026-12-02', pagos }), false);
+});
+
+Deno.test('total pagado: suma capital, interés y mora de los pagos confirmados', () => {
+  assertEquals(totalPagado([{ fecha: '2026-12-01', total: 100.1 }, { fecha: '2026-12-10', total: 200.2 }]), 300.3);
+});
+
+Deno.test('total pagado: sin pagos es cero y se redondea a céntimos', () => {
+  assertEquals(totalPagado([]), 0);
+  assertEquals(totalPagado(undefined), 0);
+  assertEquals(totalPagado([{ total: 0.1 }, { total: 0.2 }]), 0.3);
 });

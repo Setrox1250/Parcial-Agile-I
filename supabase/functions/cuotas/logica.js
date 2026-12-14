@@ -123,3 +123,10 @@ export function armarFondo(sucursal, fondo, sucursalPropiaId) {
     disponible: Number(fondo.disponible),
   };
 }
+
+// Total pagado a una cuota: suma de lo imputado (capital + interés + mora) por sus pagos
+// confirmados, en céntimos. `pagos` es [{ fecha, total }]; sin pagos, 0.
+export function totalPagado(pagos) {
+  const centimos = (pagos ?? []).reduce((suma, p) => suma + Math.round(Number(p.total) * 100), 0);
+  return centimos / 100;
+}

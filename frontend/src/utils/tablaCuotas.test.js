@@ -7,6 +7,7 @@ import {
   puedeCobrar,
   etiquetasVisibles,
   fusionarCuotas,
+  textoPagado,
   contarPorSemaforo,
   filtrarPorSemaforo,
   crearSecuencia,
@@ -44,7 +45,8 @@ test('las etiquetas de texto acompañan a cada color', () => {
 test('fusionar: una ausente confirmada como pagada se vuelve NEGRO con totales en 0', () => {
   const r = fusionarCuotas([fila('a', 'ROJO'), fila('b', 'VERDE')], [fila('b', 'VERDE')], new Set(['a']))
   assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'b'])
-  assert.deepEqual(r[0], { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO })
+  // Lo que debía (105) pasa a figurar como pagado.
+  assert.deepEqual(r[0], { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO, pagado: 105 })
   assert.equal(r[1].semaforo, 'VERDE')
 })
 
@@ -54,7 +56,7 @@ test('fusionar: una ausente no confirmada (pasó a judicial) se descarta', () =>
 })
 
 test('fusionar: una fila NEGRO previa se conserva aunque no venga', () => {
-  const negra = { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO }
+  const negra = { ...fila('a', 'ROJO'), ...NEGRO_EN_CERO, pagado: 105 }
   const r = fusionarCuotas([negra, fila('b', 'VERDE')], [fila('b', 'VERDE')], new Set())
   assert.deepEqual(r.map((f) => f.cuotaId), ['a', 'b'])
   assert.deepEqual(r[0], negra)
@@ -249,4 +251,18 @@ test('avance del cronograma: pagadas y vencidas', () => {
   ]
   assert.deepEqual(resumirCronograma(cuotas, '2026-12-14'), { pagadas: 2, vencidas: 1 })
   assert.deepEqual(resumirCronograma([], '2026-12-14'), { pagadas: 0, vencidas: 0 })
+})
+
+test('textoPagado muestra lo pagado solo en filas pagadas', () => {
+  assert.equal(textoPagado({ semaforo: 'NEGRO', pagado: 450 }), 'Pagado S/ 450.00')
+  assert.equal(textoPagado({ semaforo: 'ROJO', pagado: 450 }), null)
+  assert.equal(textoPagado({ semaforo: 'NEGRO', pagado: 0 }), null)
+  assert.equal(textoPagado({ semaforo: 'NEGRO' }), null)
+})
+
+test('una fila que pasa a pagada suma lo que debía a lo ya pagado', () => {
+  const actual = { ...fila('a', 'ROJO'), pagado: 100, totalAdeudado: 350 }
+  const [negra] = fusionarCuotas([actual], [], new Set(['a']))
+  assert.equal(negra.pagado, 450)
+  assert.equal(negra.totalAdeudado, 0)
 })
