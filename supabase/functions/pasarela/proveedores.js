@@ -30,6 +30,11 @@ export function parseCobro(body, disponibles) {
   if (!Number.isFinite(monto) || monto <= 0 || Math.round(monto * 100) / 100 !== monto) {
     return { error: 'Monto inválido: debe ser mayor que cero y con máximo 2 decimales' };
   }
+  const minimo = proveedor.montosMinimos?.[metodo];
+  if (minimo && monto < minimo) {
+    const importe = `S/ ${minimo.toFixed(2).replace('.', ',')}`;
+    return { error: `El monto mínimo para pagar con ${metodo === 'YAPE' ? 'Yape' : 'este medio'} por ${proveedor.nombre} es ${importe}. Para un monto menor use efectivo o transferencia.` };
+  }
   if (typeof b.prestamoId !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.prestamoId)) {
     return { error: 'prestamoId inválido' };
   }
