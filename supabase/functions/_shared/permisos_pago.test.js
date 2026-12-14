@@ -43,10 +43,10 @@ Deno.test("puedeVerificarPago: ADMIN, sucursal del préstamo y del registrante",
   afirmar(puedeVerificarPago(otroDeB, pago), "otro de la sucursal del registrante verifica");
 });
 
-Deno.test("puedeVerificarPago: quien registró no verifica", () => {
+Deno.test("puedeVerificarPago: quien registró también puede verificar", () => {
   const pago = { sucursalPrestamo: A, sucursalRegistrante: B, registra: "u-b" };
-  afirmar(!puedeVerificarPago(cajeroB, pago), "el registrante no verifica");
-  afirmar(!puedeVerificarPago({ ...admin, auth_user_id: "u-b" }, pago), "ni siquiera siendo ADMIN");
+  afirmar(puedeVerificarPago(cajeroB, pago), "el registrante verifica");
+  afirmar(puedeVerificarPago({ ...admin, auth_user_id: "u-b" }, pago), "siendo ADMIN también");
 });
 
 Deno.test("puedeVerificarPago: un usuario ajeno a ambas sucursales no verifica", () => {
