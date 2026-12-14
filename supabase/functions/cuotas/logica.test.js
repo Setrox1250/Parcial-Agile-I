@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   moraEnPausa, rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes, totalPagado, esOtraSucursal,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes, totalPagado, esOtraSucursal, esVisibleJudicial,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -210,4 +210,11 @@ Deno.test('otra sucursal: solo para quien no es ADMIN y la cuota es de otra sede
   assertEquals(esOtraSucursal({ rol: 'SUPERVISOR_FINANCIERO', sucursalPerfil: 'A', sucursalCuota: 'B' }), true);
   assertEquals(esOtraSucursal({ rol: 'SUPERVISOR_FINANCIERO', sucursalPerfil: 'A', sucursalCuota: 'A' }), false);
   assertEquals(esOtraSucursal({ rol: 'ADMIN', sucursalPerfil: null, sucursalCuota: 'B' }), false);
+});
+
+Deno.test('judiciales: ocultos en el listado inicial y visibles con «ver más»', () => {
+  assertEquals(esVisibleJudicial({ judicial: true, todas: false }), false);
+  assertEquals(esVisibleJudicial({ judicial: true, todas: true }), true);
+  assertEquals(esVisibleJudicial({ judicial: false, todas: false }), true);
+  assertEquals(esVisibleJudicial({ judicial: false, todas: true }), true);
 });

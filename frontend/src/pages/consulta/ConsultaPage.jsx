@@ -61,6 +61,7 @@ function estadoPrestamo(estado) {
 }
 
 function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
+  const navegar = useNavigate()
   const [errorPdf, setErrorPdf] = useState(false)
   const { sucursal, principal, tea, fechaOriginacion, estado, desembolso } = prestamo
   const cuotas = prestamo.cuotas ?? []
@@ -103,6 +104,9 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
           <td colSpan={8}>
             <div className="consulta-detalle-cabecera">
               <h4>Cuotas del préstamo</h4>
+              <Boton type="button" variante="secundario" onClick={() => navegar(`/contratos/${prestamo.id}`)}>
+                Ver contrato
+              </Boton>
               <Boton type="button" variante="secundario" onClick={async () => {
                 setErrorPdf(false)
                 try {

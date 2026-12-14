@@ -113,12 +113,9 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                     <tr key={f.cuotaId} className={f.semaforo ? `cartera-fila--${clave}` : ''}>
                       <td>
                         <span className={`cartera-chip cartera-chip--${clave}`}>{etiquetaDe(f.semaforo)}</span>
-                        {resultados && etiquetasVisibles(f).map((texto) => (
+                        {etiquetasVisibles(f).map((texto) => (
                           <span key={texto} className="cuotas-etiqueta">{texto}</span>
                         ))}
-                        {!resultados && f.otraSucursal && (
-                          <span className="cuotas-etiqueta">Otra sucursal</span>
-                        )}
                         {esAbonoParcial(f) && (
                           <span className="cuotas-etiqueta cuotas-etiqueta--parcial">Abono parcial</span>
                         )}

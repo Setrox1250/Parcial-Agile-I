@@ -46,9 +46,9 @@ function CuotasEnVivo({ todas, onAlternar }) {
     <div className="inicio-cuotas">
       {onAlternar && (
         <div className="cuotas-alcance">
-          <span>{todas ? 'Mostrando las cuotas de todas las sucursales.' : 'Mostrando las cuotas de tu sucursal.'}</span>
+          <span>{todas ? 'Mostrando también las cuotas de otras sucursales y los préstamos judiciales.' : 'Mostrando las cuotas de tu sucursal. Los judiciales y las otras sucursales se ven con «Ver más» o al buscar un cliente.'}</span>
           <button type="button" className="btn btn-secundario" onClick={onAlternar} disabled={cargando}>
-            {todas ? 'Ver solo mi sucursal' : 'Ver otras sucursales'}
+            {todas ? 'Ver menos' : 'Ver más'}
           </button>
         </div>
       )}
