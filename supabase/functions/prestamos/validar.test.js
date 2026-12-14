@@ -23,12 +23,12 @@ Deno.test('CP-09: montos', () => {
   assertEquals(parseMonto('250.50').monto, 250.5);
 });
 
-Deno.test('CP-08: el préstamo se paga en 1 a 12 cuotas de 30 días', () => {
+Deno.test('CP-08: el préstamo se paga en 1 a 60 cuotas de 30 días', () => {
   assertEquals(parsePlazo(1).plazo, 1);
   assertEquals(parsePlazo(undefined).plazo, 1, 'sin dato = una cuota');
   assertEquals(parsePlazo(6).plazo, 6);
-  assertEquals(parsePlazo('12').plazo, 12);
-  for (const invalido of [0, 13, 60, -1, 1.5, 'x']) {
+  assertEquals(parsePlazo('60').plazo, 60);
+  for (const invalido of [0, 61, 100, -1, 1.5, 'x']) {
     assertEquals(parsePlazo(invalido).error !== null, true, `cuotas ${invalido} rechazadas`);
   }
   assertEquals(parsePlazoCuerpo({ plazoDias: 30 }).plazo, 1);
@@ -37,7 +37,7 @@ Deno.test('CP-08: el préstamo se paga en 1 a 12 cuotas de 30 días', () => {
   assertEquals(parsePlazoCuerpo({ cuotas: 4, plazoDias: 120 }).plazo, 4);
   assertEquals(parsePlazoCuerpo({ cuotas: 4, plazoDias: 30 }).error !== null, true, 'días incoherentes');
   assertEquals(parsePlazoCuerpo({ plazoDias: 60 }).error !== null, true);
-  assertEquals(parsePlazoCuerpo({ cuotas: 13 }).error !== null, true);
+  assertEquals(parsePlazoCuerpo({ cuotas: 61 }).error !== null, true);
 });
 
 Deno.test('fechas de originación', () => {
@@ -89,9 +89,9 @@ Deno.test('cuerpo de preview', () => {
   assertEquals(ok.error, null);
   assertEquals(ok.datos.plazo, 1);
   assertEquals(parseCuerpoPreview({ monto: -1, plazoMeses: 1 }).error !== null, true);
-  assertEquals(parseCuerpoPreview({ monto: 100, plazoMeses: 13 }).error !== null, true);
+  assertEquals(parseCuerpoPreview({ monto: 100, plazoMeses: 61 }).error !== null, true);
   assertEquals(parseCuerpoPreview({ monto: 100, plazoDias: 30 }).datos.plazo, 1);
-  assertEquals(parseCuerpoOriginacion({ prestatarioId: UUID, monto: 100, plazoMeses: 13, idempotencyKey: 'clave-12345678' }, false).error !== null, true, 'originar a 13 cuotas se rechaza');
+  assertEquals(parseCuerpoOriginacion({ prestatarioId: UUID, monto: 100, plazoMeses: 61, idempotencyKey: 'clave-12345678' }, false).error !== null, true, 'originar a 61 cuotas se rechaza');
 });
 
 Deno.test('la fecha histórica se admite en preview y registro solo si el servidor habilita la demo', () => {

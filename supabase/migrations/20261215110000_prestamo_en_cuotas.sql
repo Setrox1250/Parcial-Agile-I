@@ -1,4 +1,4 @@
--- El préstamo se paga en 1 a 12 cuotas de 30 días cada una (antes: una sola cuota a
+-- El préstamo se paga en 1 a 60 cuotas de 30 días cada una (antes: una sola cuota a
 -- 30 días). La columna plazo_meses guarda el número de cuotas; la cuota k vence a
 -- fecha_originacion + 30·k días.
 --
@@ -40,8 +40,8 @@ BEGIN
         RETURN public.reservar_cupo_ficha(p_prestatario_id, p_monto, p_plazo_meses, p_sucursal_id, p_creado_por, p_idempotency_key);
     END IF;
 
-    -- El préstamo se paga en 1 a 12 cuotas de 30 días (plazo_meses = número de cuotas).
-    IF p_plazo_meses IS NULL OR p_plazo_meses NOT BETWEEN 1 AND 12 THEN
+    -- El préstamo se paga en 1 a 60 cuotas de 30 días (plazo_meses = número de cuotas).
+    IF p_plazo_meses IS NULL OR p_plazo_meses NOT BETWEEN 1 AND 60 THEN
         RETURN jsonb_build_object(
             'ok', false, 'idempotente', false,
             'prestamo_id', NULL, 'motivo', 'PLAZO_INVALIDO'
@@ -133,7 +133,7 @@ BEGIN
     IF v_prestamo.estado <> 'PENDIENTE_DESEMBOLSO' THEN
         RETURN jsonb_build_object('ok', false, 'motivo', 'ESTADO_NO_EDITABLE', 'estado', v_prestamo.estado);
     END IF;
-    IF p_monto IS NULL OR p_monto <= 0 OR p_plazo_meses IS NULL OR p_plazo_meses NOT BETWEEN 1 AND 12 THEN
+    IF p_monto IS NULL OR p_monto <= 0 OR p_plazo_meses IS NULL OR p_plazo_meses NOT BETWEEN 1 AND 60 THEN
         RETURN jsonb_build_object('ok', false, 'motivo', 'TERMINOS_INVALIDOS');
     END IF;
     IF p_cuotas IS NULL OR jsonb_typeof(p_cuotas) <> 'array'

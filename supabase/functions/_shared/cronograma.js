@@ -1,5 +1,5 @@
 // HU-05: motor de cronograma con TEA fija 30 % (§4.2, RN-06/41, CA-14).
-// El préstamo se paga en 1 a MAX_CUOTAS cuotas, una cada 30 días (año comercial de
+// El préstamo se paga en 1 a MAX_CUOTAS (60, RN-07) cuotas, una cada 30 días (año comercial de
 // 360 días). Con una sola cuota el cronograma es el de siempre: capital + interés de
 // 30 días. Con varias, cuota constante (sistema francés) y la última liquida el
 // capital restante.
@@ -10,7 +10,7 @@
 
 export const TEA = 0.30;
 export const PLAZO_DIAS = 30;
-export const MAX_CUOTAS = 12; // la columna plazo_meses guarda el número de cuotas
+export const MAX_CUOTAS = 60; // la columna plazo_meses guarda el número de cuotas
 
 // Tasa del periodo de 30 días: (1 + TEA)^(30/360) − 1 = (1 + TEA)^(1/12) − 1
 // ≈ 0.02210445 (año comercial de 360 días, 12 periodos de 30 días).

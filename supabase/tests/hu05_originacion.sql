@@ -141,7 +141,7 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- S2 (CP-08): el préstamo se paga en 1 a 12 cuotas de 30 días; 0, 13 y 61 rechazados
+-- S2 (CP-08): el préstamo se paga en 1 a 60 cuotas de 30 días; 0 y 61 rechazados
 -- ---------------------------------------------------------------------------
 DO $$
 DECLARE v_p uuid; v JSONB;
@@ -152,11 +152,6 @@ BEGIN
         CURRENT_DATE, NULL, 'hu05-s2-plazo-cero', pg_temp.cronograma(500, 1, CURRENT_DATE));
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
         'S2 (CP-08): plazo 0 -> PLAZO_INVALIDO');
-
-    v := public.originar_prestamo(v_p, 500, 13, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
-        CURRENT_DATE, NULL, 'hu05-s2-plazo-13', pg_temp.cronograma(500, 13, CURRENT_DATE));
-    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
-        'S2 (CP-08): plazo 13 -> PLAZO_INVALIDO');
 
     v := public.originar_prestamo(v_p, 500, 61, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s2-plazo-61', pg_temp.cronograma(500, 61, CURRENT_DATE));
@@ -176,9 +171,9 @@ BEGIN
         AND (SELECT plazo_meses FROM public.prestamos WHERE id = (v->>'prestamo_id')::uuid) = 3,
         'S2: el préstamo de 3 cuotas guarda plazo_meses = 3 y 3 filas de cuotas');
 
-    v := public.originar_prestamo(v_p, 900, 12, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
-        CURRENT_DATE, NULL, 'hu05-s2-plazo-12', pg_temp.cronograma(900, 12, CURRENT_DATE));
-    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: plazo 12 (máximo) aceptado');
+    v := public.originar_prestamo(v_p, 900, 60, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+        CURRENT_DATE, NULL, 'hu05-s2-plazo-60', pg_temp.cronograma(900, 60, CURRENT_DATE));
+    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: plazo 60 (máximo) aceptado');
 
     -- Editar un préstamo pendiente a 2 cuotas: la cuota k vence a originación + 30·k días.
     v := public.editar_prestamo_pendiente(

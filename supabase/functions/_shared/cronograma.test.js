@@ -1,4 +1,4 @@
-// HU-05 5.7: pruebas unitarias del motor de cronograma (1 a 12 cuotas de 30 días, TEA fija 30 %).
+// HU-05 5.7: pruebas unitarias del motor de cronograma (1 a 60 cuotas de 30 días, TEA fija 30 %).
 import { assertEquals, assertThrows } from 'jsr:@std/assert@1';
 import {
   TEA,
@@ -53,10 +53,10 @@ Deno.test('CP-10: cronograma reproducible (misma entrada, misma salida)', () => 
   );
 });
 
-Deno.test('el número de cuotas va de 1 a 12 y debe ser entero', () => {
-  assertEquals(MAX_CUOTAS, 12);
-  for (const n of [1, 2, 6, 12]) assertEquals(generarCronograma(1000, n, '2026-03-15').length, n);
-  for (const n of [0, 13, 24, 60, -1, 1.5, '1', null, undefined]) {
+Deno.test('el número de cuotas va de 1 a 60 y debe ser entero', () => {
+  assertEquals(MAX_CUOTAS, 60);
+  for (const n of [1, 2, 12, 60]) assertEquals(generarCronograma(1000, n, '2026-03-15').length, n);
+  for (const n of [0, 61, 100, -1, 1.5, '1', null, undefined]) {
     assertThrows(() => generarCronograma(1000, n, '2026-03-15'), Error, 'PLAZO_INVALIDO');
   }
 });
@@ -69,7 +69,7 @@ Deno.test('cada cuota vence 30 días después de la anterior', () => {
 });
 
 Deno.test('en varias cuotas el capital suma el principal y la cuota es casi constante', () => {
-  for (const [monto, n] of [[1000, 3], [1234.56, 6], [10000, 12], [0.05, 2], [99.99, 5]]) {
+  for (const [monto, n] of [[1000, 3], [1234.56, 6], [10000, 60], [0.05, 2], [99.99, 5]]) {
     const cuotas = generarCronograma(monto, n, '2026-03-15');
     const capital = cuotas.reduce((s, c) => s + Math.round(c.capital * 100), 0);
     assertEquals(capital, Math.round(monto * 100), `${monto} en ${n}`);
