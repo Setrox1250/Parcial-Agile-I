@@ -100,10 +100,10 @@ export default function ContratoPage() {
         <p>En señal de conformidad, las partes firman en dos ejemplares el {fechaLarga(c.fechaOriginacion)}.</p>
 
         <div className="doc-firmas">
-          <div>LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}</div>
+          <div>LA EMPRESA PRESTAMISTA<br />Sucursal {c.sucursal ?? '—'}<br />Firma y sello</div>
           <div>
             EL PRESTATARIO<br />{empresa && c.representante ? c.representante.nombre : c.prestatario.nombre}<br />
-            {empresa && c.representante ? `DNI ${c.representante.documento}` : `${doc} ${c.prestatario.documento}`}
+            {empresa && c.representante ? `DNI ${c.representante.documento}` : `${doc} ${c.prestatario.documento}`}<br />Firma
           </div>
         </div>
         <p className="doc-nota">Formato base de contrato; debe ser revisado por asesoría legal antes de su uso oficial.</p>

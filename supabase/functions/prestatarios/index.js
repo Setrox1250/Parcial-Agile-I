@@ -302,7 +302,7 @@ Deno.serve(async (req) => {
       : admin
           .from("pagos")
           .select(
-            "id, prestamo_id, monto, medio, referencia, estado, registrado_en, confirmado_en, imputado_en",
+            "id, prestamo_id, monto, ajuste_redondeo, medio, referencia, estado, registrado_en, confirmado_en, imputado_en",
           )
           .in("prestamo_id", idsPrestamos)
           .order("registrado_en", { ascending: false })
@@ -423,6 +423,8 @@ Deno.serve(async (req) => {
     pagos: (pagosPorPrestamo.get(p.id) ?? []).map((pg) => ({
       id: pg.id,
       monto: pg.monto,
+      // Redondeo a favor del cliente en efectivo: monto + ajusteRedondeo = suma de las imputaciones.
+      ajusteRedondeo: pg.ajuste_redondeo,
       medio: pg.medio,
       referencia: pg.referencia,
       estado: pg.estado,

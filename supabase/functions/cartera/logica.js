@@ -32,6 +32,14 @@ export function rangoSemana(hoy) {
   return { inicio: aTexto(lunes), fin: aTexto(domingo) };
 }
 
+// Primer y último día del mes de `hoy`.
+export function rangoMes(hoy) {
+  const [anio, mes] = hoy.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, '0');
+  return { inicio: `${anio}-${mm}-01`, fin: `${anio}-${mm}-${String(ultimo).padStart(2, '0')}` };
+}
+
 export function diasEntre(desde, hasta) {
   return Math.round((aUtc(hasta) - aUtc(desde)) / 86400000);
 }
@@ -71,8 +79,18 @@ export function clasificarPrestamo({ estado, cuotas, hoy }) {
 //   - sin expediente judicial/extrajudicial abierto;
 //   - todo lo que sigue vigente (con saldo por cobrar), moroso o no. Un préstamo
 //     a 30 días desembolsado hoy vence el mes siguiente y ya es cartera del mes.
-export function esVisibleEnListadoInicial({ estado, judicial, clasificacion }) {
-  return estado === 'ACTIVO' && !judicial && clasificacion.semaforo !== 'NEGRO';
+export function esVisibleEnListadoInicial({ estado, judicial, clasificacion, pagadaDelMes = false }) {
+  if (judicial) return false;
+  // Un préstamo ya pagado sigue visible, como pagado, mientras tenga una cuota pagada del mes.
+  if (clasificacion.semaforo === 'NEGRO') return pagadaDelMes && (estado === 'ACTIVO' || estado === 'PAGADO');
+  return estado === 'ACTIVO';
+}
+
+// ¿Alguna cuota está pagada (sin saldo) y vence en el mes en curso?
+export function tieneCuotaPagadaDelMes(cuotas, hoy) {
+  const mes = rangoMes(hoy);
+  return cuotas.some((c) =>
+    Number(c.saldo) <= UMBRAL && c.vencimiento >= mes.inicio && c.vencimiento <= mes.fin);
 }
 
 const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };

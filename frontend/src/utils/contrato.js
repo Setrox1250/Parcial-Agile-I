@@ -48,7 +48,8 @@ export async function descargarContrato(prestamo, cliente) {
   pdf.text('_____________________________', 14, y)
   pdf.text('_____________________________', 115, y)
   pdf.text('Firma del prestatario o representante', 14, y + 6)
-  pdf.text('Firma de la entidad acreedora', 115, y + 6)
+  pdf.text('LA EMPRESA PRESTAMISTA - firma y sello', 115, y + 6)
+  pdf.text(`Sucursal ${prestamo.sucursal ?? '—'}`, 115, y + 12)
   pdf.text('Entidad y facultades: pendientes de completar y validar.', 14, y + 16)
   pdf.save(`prestamo-${prestamo.id}.pdf`)
 }

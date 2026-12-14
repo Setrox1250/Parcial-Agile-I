@@ -1,22 +1,17 @@
 // Reglas puras de la lista de cuotas por cobrar (sin I/O, testeable).
 // Fechas de negocio en America/Lima como texto 'YYYY-MM-DD'; la semana es lunes–domingo.
 //
+//   * Entra una cuota pagada cuyo vencimiento cae en el mes en curso (se muestra NEGRO).
 //   * Entra una cuota con deuda pendiente cuyo vencimiento sea <= al mayor entre
 //     el fin del mes y el fin de la semana.
 //   * Colores: ROJO vencida · AMARILLO vence hoy · VERDE vence después de hoy y
 //     dentro de la semana · sin color el resto.
 
-import { rangoSemana } from '../cartera/logica.js';
+import { rangoMes, rangoSemana } from '../cartera/logica.js';
+
+export { rangoMes };
 
 const UMBRAL = 0.005;
-
-// Primer y último día del mes de `hoy`.
-export function rangoMes(hoy) {
-  const [anio, mes] = hoy.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
-  const mm = String(mes).padStart(2, '0');
-  return { inicio: `${anio}-${mm}-01`, fin: `${anio}-${mm}-${String(ultimo).padStart(2, '0')}` };
-}
 
 // Último vencimiento que se lista: el mayor entre el fin del mes y el fin de la semana.
 export function limiteListado(hoy) {
@@ -32,9 +27,12 @@ export function semaforoCuota({ vencimiento, hoy }) {
   return null;
 }
 
-// totalAdeudado = saldo + mora de la cuota.
+// totalAdeudado = saldo + mora de la cuota. Una cuota ya pagada sigue en la lista, como
+// «Pagada» (NEGRO), mientras su vencimiento caiga en el mes en curso.
 export function esCuotaListable({ vencimiento, totalAdeudado, hoy }) {
-  return Number(totalAdeudado) > UMBRAL && vencimiento <= limiteListado(hoy);
+  if (Number(totalAdeudado) > UMBRAL) return vencimiento <= limiteListado(hoy);
+  const mes = rangoMes(hoy);
+  return vencimiento >= mes.inicio && vencimiento <= mes.fin;
 }
 
 // ¿La mora de la cuota está en pausa hoy? Un pago confirmado con atraso (posterior al
@@ -48,7 +46,7 @@ export function moraEnPausa({ vencimiento, hoy, pagos }) {
     Number(p.total) > 0 && p.fecha > vencimiento && p.fecha >= inicioMes && p.fecha <= hoy);
 }
 
-const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
+const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2, NEGRO: 4 };
 
 // Filas { semaforo, diasAtraso, vencimiento }: rojas (más atrasadas primero),
 // amarillas, verdes y el resto; dentro de cada grupo, por vencimiento.

@@ -15,6 +15,7 @@ import { requireAuth, requireRole } from "../_shared/auth.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import {
   clasificarPrestamo, compararFilas, esVisibleEnListadoInicial, hoyLima, palabrasBusqueda, parseBusqueda,
+  rangoMes, tieneCuotaPagadaDelMes,
 } from "./logica.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
@@ -145,9 +146,26 @@ async function armarFilas(admin, prestamos, hoy, perfil) {
         mora: moraPendiente,
         totalAdeudado: redondear(saldo + moraPendiente),
       },
-      visible: esVisibleEnListadoInicial({ estado: p.estado, judicial, clasificacion }),
+      visible: esVisibleEnListadoInicial({
+        estado: p.estado, judicial, clasificacion, pagadaDelMes: tieneCuotaPagadaDelMes(cs, hoy),
+      }),
     };
   });
+}
+
+// Préstamos PAGADOS con alguna cuota que vence en el mes en curso (de la sucursal de la sesión).
+async function prestamosPagadosDelMes(admin, perfil, hoy) {
+  const mes = rangoMes(hoy);
+  let cuotas = admin.from("cuotas").select("prestamo_id, prestamos!inner(estado, sucursal_id)")
+    .eq("prestamos.estado", "PAGADO").gte("vencimiento", mes.inicio).lte("vencimiento", mes.fin).limit(LIMITE);
+  if (perfil.rol !== "ADMIN") cuotas = cuotas.eq("prestamos.sucursal_id", perfil.sucursal_id);
+  const { data: filas, error } = await cuotas;
+  if (error) throw new Error(`cuotas pagadas del mes: ${error.message}`);
+  const ids = [...new Set((filas ?? []).map((f) => f.prestamo_id))];
+  if (ids.length === 0) return [];
+  const { data, error: errorPrestamos } = await admin.from("prestamos").select(SELECT_PRESTAMO).in("id", ids);
+  if (errorPrestamos) throw new Error(`prestamos pagados: ${errorPrestamos.message}`);
+  return data ?? [];
 }
 
 Deno.serve(async (req) => {
@@ -185,7 +203,11 @@ Deno.serve(async (req) => {
     const { data, error: errorConsulta } = await consulta;
     if (errorConsulta) throw new Error(`prestamos: ${errorConsulta.message}`);
 
-    const armadas = await armarFilas(admin, data ?? [], hoy, perfil);
+    const prestamos = [...(data ?? [])];
+    // Listado inicial: los préstamos ya pagados con una cuota del mes siguen visibles como pagados.
+    if (busqueda.vacio) prestamos.push(...await prestamosPagadosDelMes(admin, perfil, hoy));
+
+    const armadas = await armarFilas(admin, prestamos, hoy, perfil);
     const filas = (busqueda.vacio ? armadas.filter((a) => a.visible) : armadas)
       .map((a) => a.fila).sort(compararFilas);
 

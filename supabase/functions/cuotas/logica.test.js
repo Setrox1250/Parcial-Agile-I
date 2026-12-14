@@ -38,8 +38,19 @@ Deno.test('qué cuotas se listan', () => {
   const hoy = '2026-12-30';
   assertEquals(esCuotaListable({ vencimiento: '2027-01-02', totalAdeudado: 50, hoy }), true);
   assertEquals(esCuotaListable({ vencimiento: '2027-01-04', totalAdeudado: 50, hoy }), false);
-  assertEquals(esCuotaListable({ vencimiento: '2026-12-30', totalAdeudado: 0, hoy }), false, 'sin deuda');
+  assertEquals(esCuotaListable({ vencimiento: '2026-12-30', totalAdeudado: 0, hoy }), true, 'pagada del mes sigue en la lista');
   assertEquals(esCuotaListable({ vencimiento: '2026-11-30', totalAdeudado: 50, hoy }), true, 'vencida con deuda');
+});
+
+Deno.test('cuotas pagadas: solo las que vencen en el mes en curso siguen en la lista', () => {
+  const pagada = (vencimiento) => esCuotaListable({ vencimiento, totalAdeudado: 0, hoy: HOY });
+  assertEquals(pagada('2026-12-16'), true, 'vence hoy');
+  assertEquals(pagada('2026-12-01'), true, 'primer día del mes');
+  assertEquals(pagada('2026-12-31'), true, 'último día del mes');
+  assertEquals(pagada('2026-11-30'), false, 'mes anterior');
+  assertEquals(pagada('2027-01-05'), false, 'mes siguiente');
+  assertEquals(esCuotaListable({ vencimiento: '2026-12-20', totalAdeudado: 50, hoy: HOY }), true, 'con deuda, sin cambios');
+  assertEquals(esCuotaListable({ vencimiento: '2027-01-20', totalAdeudado: 50, hoy: HOY }), false, 'con deuda fuera de rango, sin cambios');
 });
 
 Deno.test('orden: rojas (más atrasadas primero), amarillas, verdes y el resto por vencimiento', () => {
@@ -51,6 +62,13 @@ Deno.test('orden: rojas (más atrasadas primero), amarillas, verdes y el resto p
   const sinColorB = { semaforo: null, diasAtraso: 0, vencimiento: '2026-12-28' };
   const ordenadas = [sinColorB, verde, roja2, amarilla, sinColorA, roja10].sort(compararCuotas);
   assertEquals(ordenadas, [roja10, roja2, amarilla, verde, sinColorA, sinColorB]);
+});
+
+Deno.test('orden: las pagadas (NEGRO) van al final, después de las sin color', () => {
+  const negra = { semaforo: 'NEGRO', diasAtraso: 0, vencimiento: '2026-12-01' };
+  const sinColor = { semaforo: null, diasAtraso: 0, vencimiento: '2026-12-28' };
+  const amarilla = { semaforo: 'AMARILLO', diasAtraso: 0, vencimiento: HOY };
+  assertEquals([negra, sinColor, amarilla].sort(compararCuotas), [amarilla, sinColor, negra]);
 });
 
 Deno.test('orden: dentro de un mismo color, por vencimiento', () => {

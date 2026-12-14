@@ -24,7 +24,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  moraEnPausa, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
+  moraEnPausa, limiteListado, rangoMes, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
@@ -150,50 +150,60 @@ async function prestamosJudiciales(admin, prestamoIds) {
 
 async function listar(admin, perfil, hoy) {
   const limite = limiteListado(hoy);
+  const mes = rangoMes(hoy);
   const filas = [];
   let truncado = false;
+  // Préstamos ACTIVOS: hasta el límite del listado. Préstamos ya PAGADOS: solo las cuotas
+  // del mes en curso, que siguen visibles como «Pagada» (NEGRO).
+  const fuentes = [
+    { estado: "ACTIVO", desde: null, hasta: limite },
+    { estado: "PAGADO", desde: mes.inicio, hasta: mes.fin },
+  ];
 
-  for (let desde = 0; !truncado; desde += TAMANO_PAGINA) {
-    let consulta = admin.from("cuotas").select(SELECT_CUOTA)
-      .eq("prestamos.estado", "ACTIVO")
-      .lte("vencimiento", limite)
-      .order("vencimiento").order("id")
-      .range(desde, desde + TAMANO_PAGINA - 1);
-    if (perfil.rol !== "ADMIN") consulta = consulta.eq("prestamos.sucursal_id", perfil.sucursal_id);
-    const { data, error } = await consulta;
-    if (error) throw new Error(`cuotas: ${error.message}`);
-    const pagina = data ?? [];
-    if (pagina.length === 0) break;
+  for (const fuente of fuentes) {
+    for (let desde = 0; !truncado; desde += TAMANO_PAGINA) {
+      let consulta = admin.from("cuotas").select(SELECT_CUOTA)
+        .eq("prestamos.estado", fuente.estado)
+        .lte("vencimiento", fuente.hasta)
+        .order("vencimiento").order("id")
+        .range(desde, desde + TAMANO_PAGINA - 1);
+      if (fuente.desde) consulta = consulta.gte("vencimiento", fuente.desde);
+      if (perfil.rol !== "ADMIN") consulta = consulta.eq("prestamos.sucursal_id", perfil.sucursal_id);
+      const { data, error } = await consulta;
+      if (error) throw new Error(`cuotas: ${error.message}`);
+      const pagina = data ?? [];
+      if (pagina.length === 0) break;
 
-    const idsPrestamo = [...new Set(pagina.map((c) => c.prestamo_id))];
-    const [detalles, judiciales, enVerificacion] = await Promise.all([
-      saldosYMora(admin, pagina, hoy),
-      prestamosJudiciales(admin, idsPrestamo),
-      pagosEnVerificacion(admin, idsPrestamo),
-    ]);
+      const idsPrestamo = [...new Set(pagina.map((c) => c.prestamo_id))];
+      const [detalles, judiciales, enVerificacion] = await Promise.all([
+        saldosYMora(admin, pagina, hoy),
+        prestamosJudiciales(admin, idsPrestamo),
+        pagosEnVerificacion(admin, idsPrestamo),
+      ]);
 
-    for (const c of pagina) {
-      if (judiciales.has(c.prestamo_id)) continue;
-      const m = montos(c, detalles.get(c.id));
-      if (!esCuotaListable({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy })) continue;
-      if (filas.length >= TOPE_FILAS) { truncado = true; break; }
-      filas.push({
-        cuotaId: c.id,
-        prestamoId: c.prestamo_id,
-        numero: c.numero,
-        ...contexto(c, m, detalles.get(c.id), hoy),
-        prestatario: ficha(c.prestamos?.prestatarios),
-        sucursal: c.prestamos?.sucursales?.nombre ?? null,
-        vencimiento: c.vencimiento,
-        saldo: m.saldo,
-        mora: m.mora,
-        totalAdeudado: m.totalAdeudado,
-        diasAtraso: c.vencimiento < hoy ? diasEntre(c.vencimiento, hoy) : 0,
-        semaforo: semaforoCuota({ vencimiento: c.vencimiento, hoy }),
-        verificacion: enVerificacion.get(c.prestamo_id) ?? null,
-      });
+      for (const c of pagina) {
+        if (judiciales.has(c.prestamo_id)) continue;
+        const m = montos(c, detalles.get(c.id));
+        if (!esCuotaListable({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy })) continue;
+        if (filas.length >= TOPE_FILAS) { truncado = true; break; }
+        filas.push({
+          cuotaId: c.id,
+          prestamoId: c.prestamo_id,
+          numero: c.numero,
+          ...contexto(c, m, detalles.get(c.id), hoy),
+          prestatario: ficha(c.prestamos?.prestatarios),
+          sucursal: c.prestamos?.sucursales?.nombre ?? null,
+          vencimiento: c.vencimiento,
+          saldo: m.saldo,
+          mora: m.mora,
+          totalAdeudado: m.totalAdeudado,
+          diasAtraso: c.vencimiento < hoy && m.totalAdeudado > UMBRAL_PAGADA ? diasEntre(c.vencimiento, hoy) : 0,
+          semaforo: semaforoBusqueda({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy }),
+          verificacion: m.totalAdeudado > UMBRAL_PAGADA ? enVerificacion.get(c.prestamo_id) ?? null : null,
+        });
+      }
+      if (pagina.length < TAMANO_PAGINA) break;
     }
-    if (pagina.length < TAMANO_PAGINA) break;
   }
 
   filas.sort(compararCuotas);
