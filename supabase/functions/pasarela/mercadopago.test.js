@@ -98,3 +98,30 @@ Deno.test('si Mercado Pago rechaza el correo, el aviso es entendible', async () 
   const r = await mercadopago.cobrar({ ...cobro, fetchImpl: falso(400, { message: 'payer.email must be a valid email', error: 'bad_request' }) });
   assertEquals(r.mensaje, 'Mercado Pago no aceptó el correo del pagador. Revíselo o use otro.');
 });
+
+Deno.test('Yape por Mercado Pago exige el monto mínimo; la tarjeta no', () => {
+  const disponibles = [mercadopago];
+  const yape = (monto) => parseCobro({ ...base, monto }, disponibles);
+  const bajo = yape(0.5);
+  assertEquals(bajo.error?.includes('monto mínimo'), true);
+  assertEquals(bajo.error?.includes('S/ 1,00'), true);
+  assertEquals(yape(1).error, null);
+  assertEquals(yape(5).error, null);
+  const tarjeta = parseCobro({ ...base, metodo: 'TARJETA', paymentMethodId: 'visa', monto: 0.5 }, disponibles);
+  assertEquals(tarjeta.error, null);
+});
+
+Deno.test('el aviso de una solicitud rechazada incluye la causa que explica Mercado Pago', async () => {
+  const r = await mercadopago.cobrar({
+    ...cobro,
+    fetchImpl: falso(400, {
+      message: 'Invalid value for transaction_amount',
+      cause: [{ code: 4033, description: 'Amount below the minimum allowed' }],
+    }),
+  });
+  assertEquals(r.ok, false);
+  assertEquals(
+    r.mensaje,
+    'Mercado Pago no aceptó la solicitud: Invalid value for transaction_amount (Amount below the minimum allowed)',
+  );
+});

@@ -29,6 +29,8 @@ const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape' }
 const ORDEN_METODO = { YAPE: 0, TARJETA: 1 }
 
 const MINIMO_FLOW = 2
+// Mínimo del Yape por Mercado Pago (S/ 1,00 según su ayuda); el servidor lo vuelve a validar.
+const MINIMO_YAPE_ENLINEA = 1
 const ESPERA_FLOW_MS = 4000
 
 const PASOS = [
@@ -253,6 +255,10 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
     }
     if (flow && montoNum <= MINIMO_FLOW) {
       setError('Con Flow el monto debe ser mayor a S/ 2,00. Use efectivo para montos menores.')
+      return
+    }
+    if (enLinea?.metodo === 'YAPE' && montoNum < MINIMO_YAPE_ENLINEA) {
+      setError('Con Yape por Mercado Pago el monto mínimo es S/ 1,00. Para un monto menor use efectivo o transferencia.')
       return
     }
     if (flow && email.trim() && !correoValido(email)) {

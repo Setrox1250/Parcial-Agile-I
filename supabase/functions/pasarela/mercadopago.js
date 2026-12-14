@@ -6,6 +6,11 @@
 
 const API = 'https://api.mercadopago.com';
 
+// Monto mínimo por medio. Yape: S/ 1,00 según la página de ayuda de Mercado Pago Perú
+// («monto mínimo y máximo que puedo pagar»); la documentación de la API no declara mínimo,
+// así que si Mercado Pago rechaza montos mayores, este valor debe subirse.
+export const MONTO_MINIMO = { YAPE: 1 };
+
 const MENSAJES = {
   cc_rejected_insufficient_amount: 'Saldo o línea insuficiente.',
   cc_rejected_bad_filled_security_code: 'El código de seguridad o de aprobación es incorrecto.',
@@ -23,6 +28,12 @@ function leerDocumento(documento) {
   const numero = String(documento?.number ?? '').trim();
   if (!/^[A-Za-z0-9.]{1,10}$/.test(tipo) || !/^[A-Za-z0-9-]{5,20}$/.test(numero)) return undefined;
   return { type: tipo, number: numero };
+}
+
+// Mercado Pago explica el motivo en `cause[].description`; se añade al aviso para no adivinar.
+function detalleCausa(data) {
+  const causa = Array.isArray(data?.cause) ? data.cause.find((c) => c?.description) : null;
+  return causa ? ` (${String(causa.description).slice(0, 160)})` : '';
 }
 
 async function enviar(fetchImpl, secretKey, ruta, claveIdempotencia, cuerpo) {
@@ -45,6 +56,7 @@ export const mercadopago = {
   secretoEnv: 'MERCADOPAGO_ACCESS_TOKEN',
   publicaEnv: 'MERCADOPAGO_PUBLIC_KEY',
   metodos: ['TARJETA', 'YAPE'],
+  montosMinimos: MONTO_MINIMO,
   tokenValido: (token) => /^[A-Za-z0-9_-]{16,80}$/.test(token),
 
   // Datos propios del proveedor que acompañan al token.
@@ -93,7 +105,7 @@ export const mercadopago = {
       cargoId: data?.id ? String(data.id) : null,
       mensaje: MENSAJES[data?.status_detail] ??
         (/payer\.email/.test(data?.message ?? '') ? 'Mercado Pago no aceptó el correo del pagador. Revíselo o use otro.' : null) ??
-        (creado ? 'El pago fue rechazado.' : `Mercado Pago no aceptó la solicitud: ${data?.message ?? `HTTP ${http}`}`),
+        (creado ? 'El pago fue rechazado.' : `Mercado Pago no aceptó la solicitud: ${data?.message ?? `HTTP ${http}`}${detalleCausa(data)}`),
       codigo: data?.status_detail ?? data?.error ?? null,
     };
   },
