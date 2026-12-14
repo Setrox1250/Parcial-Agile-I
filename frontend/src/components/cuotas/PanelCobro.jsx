@@ -45,6 +45,7 @@ export default function PanelCobro({ prestamoId, cuotaNumero, filas, onRegistrad
   const [prestamo] = useState(() => armarPrestamo(filas, prestamoId))
   // También se calcula una sola vez: tras el pago la cuota anterior pasaría a
   // pagada y el aviso desaparecería antes de que el usuario lo lea.
+  const [paso, setPaso] = useState('datos')
   const [anterior] = useState(() => cuotaAnteriorPendiente(filas, prestamoId, cuotaNumero))
 
   // Sin onCerrar el Modal solo se cierra con los botones de RegistrarCobro,
@@ -65,7 +66,11 @@ export default function PanelCobro({ prestamoId, cuotaNumero, filas, onRegistrad
   const nombre = prestamo.prestatario?.nombre
 
   return (
-    <Modal titulo={nombre ? `Cobrar a ${nombre}` : 'Registrar cobro'} eyebrow="COBRANZA">
+    <Modal
+      titulo={nombre ? `Cobrar a ${nombre}` : 'Registrar cobro'}
+      eyebrow="COBRANZA"
+      onCerrar={paso === 'datos' ? onCerrar : undefined}
+    >
       <div className="aviso">El pago se aplica primero a las cuotas más antiguas.</div>
       {anterior && (
         <div className="aviso aviso--atencion" role="alert">
@@ -78,6 +83,8 @@ export default function PanelCobro({ prestamoId, cuotaNumero, filas, onRegistrad
         prestamoInicial={prestamoId}
         onRegistrado={onRegistrado}
         onCerrar={onCerrar}
+        onPaso={setPaso}
+        compacto
       />
     </Modal>
   )

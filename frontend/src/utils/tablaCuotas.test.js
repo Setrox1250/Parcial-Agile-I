@@ -15,6 +15,7 @@ import {
   numeroDeCuota,
   esAbonoParcial,
   totalesDe,
+  resumirCronograma,
 } from './tablaCuotas.js'
 
 const fila = (cuotaId, semaforo, cambios = {}) => ({
@@ -237,4 +238,15 @@ test('totales de la tabla: suman la deuda y omiten las pagadas', () => {
   ]
   assert.deepEqual(totalesDe(filas), { cuotas: 2, saldo: 300.1, mora: 5.05, adeudado: 305.15 })
   assert.deepEqual(totalesDe([]), { cuotas: 0, saldo: 0, mora: 0, adeudado: 0 })
+})
+
+test('avance del cronograma: pagadas y vencidas', () => {
+  const cuotas = [
+    { saldo: 0, vencimiento: '2026-11-01' },
+    { saldo: 50, vencimiento: '2026-12-01' },
+    { saldo: 50, vencimiento: '2026-12-30' },
+    { saldo: 0.001, vencimiento: '2026-12-02' },
+  ]
+  assert.deepEqual(resumirCronograma(cuotas, '2026-12-14'), { pagadas: 2, vencidas: 1 })
+  assert.deepEqual(resumirCronograma([], '2026-12-14'), { pagadas: 0, vencidas: 0 })
 })

@@ -8,3 +8,12 @@ test('nombre legible del rol', () => {
   assert.equal(nombreRol('OTRO'), 'OTRO')
   assert.equal(nombreRol(undefined), '—')
 })
+
+test('estados internos legibles', async () => {
+  const { textoEstado } = await import('./etiquetas.js')
+  assert.equal(textoEstado('ABIERTO'), 'Abierto')
+  assert.equal(textoEstado('PENDIENTE_VERIFICACION'), 'Por verificar')
+  assert.equal(textoEstado('EN_REVISION_MANUAL'), 'En revision manual')
+  assert.equal(textoEstado(null), '—')
+  assert.equal(textoEstado('toString'), 'Tostring')
+})

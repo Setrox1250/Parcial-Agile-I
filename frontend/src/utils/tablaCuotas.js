@@ -1,3 +1,6 @@
+import { soles } from './dinero.js'
+import { hoyLima } from './fechasPrestamo.js'
+
 // Utilidades puras de la tabla de cuotas de Inicio.
 
 export const ETIQUETAS = {
@@ -99,7 +102,7 @@ export function crearSecuencia() {
 // y por eso no bajan la deuda de la fila. null si no hay ninguno.
 export function textoVerificacion(verificacion) {
   if (!verificacion || !(verificacion.cantidad > 0)) return null
-  const monto = `S/ ${Number(verificacion.monto).toFixed(2)}`
+  const monto = soles(verificacion.monto)
   return verificacion.cantidad > 1
     ? `En verificación · ${verificacion.cantidad} pagos · ${monto}`
     : `En verificación · ${monto}`
@@ -127,4 +130,17 @@ export function totalesDe(filas) {
   }
   const r = (n) => Math.round(n * 100) / 100
   return { cuotas: total.cuotas, saldo: r(total.saldo), mora: r(total.mora), adeudado: r(total.adeudado) }
+}
+
+// Avance del cronograma de un préstamo (Expediente): cuotas pagadas y vencidas.
+// `estadoCuotaDerivado` del expediente usa los mismos nombres: PAGADA, VENCIDA, PARCIAL, PENDIENTE.
+export function resumirCronograma(cuotas, hoy = hoyLima()) {
+  let pagadas = 0
+  let vencidas = 0
+  for (const c of cuotas ?? []) {
+    const saldo = Number(c.saldo) || 0
+    if (saldo <= 0.005) pagadas += 1
+    else if (String(c.vencimiento ?? '').slice(0, 10) < hoy) vencidas += 1
+  }
+  return { pagadas, vencidas }
 }

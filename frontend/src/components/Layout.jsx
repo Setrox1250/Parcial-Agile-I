@@ -1,3 +1,4 @@
+import { listarCobranza } from '../services/pagos.js'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -90,8 +91,11 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [avisos, setAvisos] = useState(0)
+  // Transferencias y Yape que esperan verificación: insignia en «Cobranza».
+  const [porVerificar, setPorVerificar] = useState(0)
   // Búsqueda global: abre el directorio de Consulta con el mismo filtro.
   const [busquedaGlobal, setBusquedaGlobal] = useState('')
+  const [busquedaCorta, setBusquedaCorta] = useState(false)
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   useEffect(() => {
@@ -108,6 +112,18 @@ export default function Layout() {
     return () => { vigente = false; window.clearInterval(intervalo); window.removeEventListener('reposiciones-actualizadas', actualizarAvisos) }
   }, [usuario.auth_user_id, location.pathname])
 
+  useEffect(() => {
+    let vigente = true
+    async function contarPendientes() {
+      const res = await listarCobranza()
+      if (vigente) setPorVerificar(res.ok ? res.data.pendientes?.length ?? 0 : 0)
+    }
+    contarPendientes()
+    const intervalo = window.setInterval(contarPendientes, 60000)
+    window.addEventListener('pagos-actualizados', contarPendientes)
+    return () => { vigente = false; window.clearInterval(intervalo); window.removeEventListener('pagos-actualizados', contarPendientes) }
+  }, [usuario.auth_user_id])
+
   const cerrarSesion = async () => {
     await salir()
     navigate('/login', { replace: true })
@@ -116,7 +132,8 @@ export default function Layout() {
   const buscarGlobal = (evento) => {
     evento.preventDefault()
     const termino = busquedaGlobal.trim()
-    if (termino) {
+    setBusquedaCorta(termino.length > 0 && termino.length < 3)
+    if (termino.length >= 3) {
       // Inicio busca cuotas de todas las sucursales (R1, R4.1); Consulta solo ve la propia.
       navigate(`/inicio?q=${encodeURIComponent(termino)}`)
       setBusquedaGlobal('')
@@ -149,6 +166,9 @@ export default function Layout() {
                 <NavLink key={item.a} to={item.a} onClick={() => setMenuAbierto(false)}>
                   <Icono nombre={item.a} />
                   <span>{item.texto}</span>
+                  {item.a === '/cobranzas' && porVerificar > 0 && (
+                    <span className="lateral-avisos" aria-label={`${porVerificar} pagos por verificar`}>{porVerificar}</span>
+                  )}
                   {item.a === '/reposiciones' && avisos > 0 && (
                     <span className="lateral-avisos" aria-label={`${avisos} avisos sin leer`}>{avisos}</span>
                   )}
@@ -185,8 +205,10 @@ export default function Layout() {
               autoComplete="off"
               placeholder="Buscar cliente por nombre, DNI o RUC…"
               value={busquedaGlobal}
-              onChange={(e) => setBusquedaGlobal(e.target.value)}
+              onChange={(e) => { setBusquedaGlobal(e.target.value); setBusquedaCorta(false) }}
+              aria-invalid={busquedaCorta}
             />
+            {busquedaCorta && <small className="busqueda-global-ayuda" role="alert">Escriba al menos 3 caracteres.</small>}
           </form>
           <div className="barra-sucursal">
             <span>Sucursal</span>

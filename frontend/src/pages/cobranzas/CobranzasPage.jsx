@@ -54,6 +54,7 @@ export default function CobranzasPage({ registro = false }) {
       setRecientes(respuesta.data.recientes)
     }
     setCargando(false)
+    window.dispatchEvent(new Event('pagos-actualizados'))
   }, [prestamoPedido])
 
   useEffect(() => {
@@ -162,9 +163,9 @@ export default function CobranzasPage({ registro = false }) {
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            Efectivo y Yape por Mercado Pago se confirman al registrarlos; la transferencia CCI queda en verificación
-            hasta que se valide el voucher o se confirme el abono contra el banco (RN-23). Mientras tanto
-            no baja la deuda. Cada pago confirmado genera su comprobante.
+            Elige el préstamo y las cuotas. Efectivo, tarjeta y Yape por Mercado Pago se confirman al instante;
+            la transferencia queda por verificar más abajo y no baja la deuda hasta confirmarla.
+            Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button

@@ -592,3 +592,11 @@
   font-size: 0.8rem;
   user-select: none;
 }
+
+/* Cronograma largo (hasta 60 cuotas): scroll propio con cabecera fija y avance arriba. */
+.consulta-cronograma-scroll { max-height: 380px; overflow: auto; }
+.consulta-cronograma-scroll thead th { position: sticky; top: 0; z-index: 1; background: #f8fafb; }
+.consulta-progreso { margin: 8px 0; font-size: .86rem; color: #526575; }
+.consulta-progreso--vencidas { color: #9b1c1c; font-weight: 700; }
+.consulta-expandir-boton { border: 0; background: transparent; padding: 4px 8px; cursor: pointer; font: inherit; color: inherit; border-radius: 6px; }
+.consulta-expandir-boton:focus-visible { outline: 2px solid var(--marca-600, #086c80); }

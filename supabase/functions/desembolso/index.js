@@ -73,7 +73,11 @@ async function listar(admin, perfil) {
     .order("creado_en", { ascending: true });
   let historial = admin
     .from("desembolsos")
-    .select("id, prestamo_id, importe, metodo, referencia, fecha, confirmo, sucursales(nombre)")
+    .select(
+      "id, prestamo_id, importe, metodo, referencia, fecha, confirmo, sucursales(nombre), " +
+        "prestamos(plazo_meses, prestatarios(tipo, personas_naturales(dni, nombres, apellido_paterno, " +
+        "apellido_materno), empresas(ruc, razon_social)))",
+    )
     .order("fecha", { ascending: false })
     .limit(20);
 
@@ -97,6 +101,9 @@ async function listar(admin, perfil) {
       referencia: d.referencia,
       fecha: d.fecha,
       sucursal: d.sucursales?.nombre ?? null,
+      // Cliente y cuotas del préstamo, para no mostrar solo un identificador.
+      prestatario: etiquetaPrestatario({ prestatarios: d.prestamos?.prestatarios }),
+      cuotas: d.prestamos?.plazo_meses ?? null,
     })),
   });
 }

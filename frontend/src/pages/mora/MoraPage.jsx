@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { listarMora, reprocesarMora, resolverRevisionExpediente } from '../../services/mora'
 import Modal from '../../components/ui/Modal.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
+import { soles } from '../../utils/dinero.js'
+import { fechaCorta } from '../../utils/formatos.js'
+import { textoEstado } from '../../utils/etiquetas.js'
 
-const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
-
-function fecha(valor) {
-  if (!valor) return '—'
-  return new Date(`${valor}T00:00:00`).toLocaleDateString('es-PE')
-}
+const fecha = fechaCorta
 
 function prestatario(prestamo) {
   const ficha = prestamo?.prestatario
@@ -18,6 +17,7 @@ function prestatario(prestamo) {
 }
 
 export default function MoraPage() {
+  const navegar = useNavigate()
   const { usuario } = useAuth()
   const [moras, setMoras] = useState([])
   const [expedientes, setExpedientes] = useState([])
@@ -115,7 +115,7 @@ export default function MoraPage() {
         ) : (
           <TablaDatos
             filas={moras}
-            columnas={['Prestatario', 'Sucursal', 'Inicio de mora', 'Monto vencido', 'Cuotas vencidas']}
+            columnas={['Prestatario', 'Sucursal', 'Inicio de mora', 'Monto vencido', 'Cuotas vencidas', 'Acciones']}
             clave={(mora) => mora.id}
             buscarEn={(mora) => `${prestatario(mora.prestamo)} ${mora.prestamo?.sucursal ?? ''} ${mora.montoVencido}`}
             filtros={[
@@ -126,8 +126,19 @@ export default function MoraPage() {
                   <td>{prestatario(mora.prestamo)}</td>
                   <td>{mora.prestamo?.sucursal ?? '—'}</td>
                   <td>{fecha(mora.inicioMora)}</td>
-                  <td>{PEN.format(mora.montoVencido)}</td>
+                  <td>{soles(mora.montoVencido)}</td>
                   <td>{mora.evidencia?.length ?? 0}</td>
+                  <td>
+                    {mora.prestamo?.prestatario?.documento && (
+                      <button
+                        type="button"
+                        className="btn btn-secundario"
+                        onClick={() => navegar(`/inicio?q=${encodeURIComponent(mora.prestamo.prestatario.documento)}`)}
+                      >
+                        Ver cuotas y cobrar
+                      </button>
+                    )}
+                  </td>
                 </tr>
             )}
           />
@@ -156,7 +167,7 @@ export default function MoraPage() {
             clave={(expediente) => expediente.id}
             buscarEn={(expediente) => `${prestatario(expediente.prestamo)} ${expediente.prestamo?.sucursal ?? ''} ${expediente.accion ?? ''} ${expediente.resultado ?? ''} ${expediente.estado}`}
             filtros={[
-              { id: 'estado', etiqueta: 'Estado', opciones: [...new Set(expedientes.map((expediente) => expediente.estado).filter(Boolean))].map((valor) => ({ valor, etiqueta: valor })), coincide: (expediente, valor) => expediente.estado === valor },
+              { id: 'estado', etiqueta: 'Estado', opciones: [...new Set(expedientes.map((expediente) => expediente.estado).filter(Boolean))].map((valor) => ({ valor, etiqueta: textoEstado(valor) })), coincide: (expediente, valor) => expediente.estado === valor },
             ]}
             renderFila={(expediente) => (
                 <tr key={expediente.id}>
@@ -164,14 +175,14 @@ export default function MoraPage() {
                   <td>{expediente.prestamo?.sucursal ?? '—'}</td>
                   <td>{fecha(expediente.fechaEscalamiento)}</td>
                   <td>
-                    <span className="etiqueta">{expediente.estado}</span>
+                    <span className="etiqueta">{textoEstado(expediente.estado)}</span>
                     {expediente.cierreSinRevisar && <> <span className="etiqueta">Cerrado sin revisar</span></>}
                   </td>
                   <td>{expediente.accion ?? expediente.resultado ?? 'Sin gestión registrada'}</td>
                   <td>
                     {expediente.cierreSinRevisar ? (
                       <>
-                        <small className="cartera-detalle">Se cerró al pagarse el préstamo{expediente.cerradoEn ? ` (${new Date(expediente.cerradoEn).toLocaleDateString('es-PE')})` : ''}</small>
+                        <small className="cartera-detalle">Se cerró al pagarse el préstamo{expediente.cerradoEn ? ` (${fecha(expediente.cerradoEn)})` : ''}</small>
                         <button type="button" className="btn" onClick={() => setDecision({ expediente, accion: 'CONFIRMAR_CIERRE', motivo: '', error: null })}>Confirmar cierre</button>{' '}
                         <button type="button" className="btn btn-secundario" onClick={() => setDecision({ expediente, accion: 'REABRIR', motivo: '', error: null })}>Reabrir</button>
                       </>

@@ -1,3 +1,5 @@
+import { resumirCronograma } from '../../utils/tablaCuotas.js'
+import { fechaCorta } from '../../utils/formatos.js'
 import { estadoCuota } from '../../utils/estadosCuota.js'
 import '../cartera/cartera.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -65,17 +67,28 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
   const totalProgramado = cuotas.reduce((total, cuota) => total + Number(cuota.totalProgramado ?? 0), 0)
   const saldoPendiente = cuotas.reduce((total, c) => total + Number(c.saldo), 0)
   const cobrable = estado === 'ACTIVO' && saldoPendiente > 0.005
+  const resumen = resumirCronograma(cuotas)
   const estadoActual = estadoPrestamo(estado)
 
   return (
     <>
       <tr className="consulta-fila" onClick={onAlternar}>
-        <td className="consulta-expandir" aria-hidden="true">{expandido ? '▾' : '▸'}</td>
+        <td className="consulta-expandir">
+          <button
+            type="button"
+            className="consulta-expandir-boton"
+            aria-expanded={expandido}
+            aria-label={expandido ? 'Ocultar cuotas del préstamo' : 'Ver cuotas del préstamo'}
+            onClick={(e) => { e.stopPropagation(); onAlternar() }}
+          >
+            {expandido ? '▾' : '▸'}
+          </button>
+        </td>
         <td>{sucursal ?? '—'}</td>
         <td><strong>{soles(principal)}</strong></td>
         <td>{cuotas.length > 1 ? `${cuotas.length} cuotas` : '30 días'}</td>
         <td>{(Number(tea) * 100).toFixed(2)} %</td>
-        <td>{String(fechaOriginacion ?? '').slice(0, 10)}</td>
+        <td>{fechaCorta(fechaOriginacion)}</td>
         <td>
           <span className={`consulta-badge consulta-badge--${estadoActual.badge}`} title={estadoActual.detalle}>
             {estadoActual.texto}
@@ -124,13 +137,19 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
               <p className="consulta-desembolso">
                 Desembolsado {soles(desembolso.importe)} · {desembolso.metodo}
                 {desembolso.referencia ? ` · Ref. ${desembolso.referencia}` : ''} ·{' '}
-                {String(desembolso.fecha).slice(0, 10)}
+                {fechaCorta(desembolso.fecha)}
               </p>
             )}
             {cuotas.length === 0 ? (
               <p className="consulta-vacio">Este préstamo no tiene un cronograma de cuotas disponible.</p>
             ) : (
-              <div className="consulta-tabla-envoltura">
+              <>
+              <p className="consulta-progreso" role="status">
+                <strong>{resumen.pagadas}</strong> de {cuotas.length} cuotas pagadas
+                {resumen.vencidas > 0 && <> · <span className="consulta-progreso--vencidas">{resumen.vencidas} vencida{resumen.vencidas === 1 ? '' : 's'}</span></>}
+                {' '}· Saldo {soles(saldoPendiente)}
+              </p>
+              <div className="consulta-tabla-envoltura consulta-cronograma-scroll">
                 <table className="consulta-cronograma">
                   <thead>
                     <tr>
@@ -150,7 +169,7 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                       return (
                         <tr key={c.numero}>
                           <td>{c.numero}</td>
-                          <td>{String(c.vencimiento ?? '').slice(0, 10)}</td>
+                          <td>{fechaCorta(c.vencimiento)}</td>
                           <td>{soles(c.capitalProgramado)}</td>
                           <td>{soles(c.interesProgramado)}</td>
                           <td>{soles(c.totalProgramado)}</td>
@@ -167,6 +186,7 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
 
             <h4>Pagos del préstamo ({pagos.length})</h4>
@@ -509,7 +529,7 @@ export default function ConsultaPage() {
                       <>
                         <Alerta tipo="info">
                           Seguimiento interno de cobranza; no equivale a un proceso judicial. El expediente
-                          es inmutable y permanece en el historial aunque se regularice (RN-28).
+                          es inmutable y permanece en el historial aunque se regularice.
                         </Alerta>
                         <ul className="consulta-expedientes">
                           {expedientes.map((x) => (
