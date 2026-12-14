@@ -8,6 +8,9 @@ import {
   textoVerificacion,
   filtrarPorSemaforo,
   puedeCobrar,
+  numeroDeCuota,
+  esAbonoParcial,
+  totalesDe,
 } from '../../utils/tablaCuotas.js'
 import '../../pages/cartera/cartera.css'
 import './cuotas.css'
@@ -30,6 +33,7 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
   const hayColor = conteo.ROJO + conteo.AMARILLO + conteo.VERDE > 0
   const verLeyenda = !resultados || hayColor
   const visibles = filtrarPorSemaforo(filas, verLeyenda ? filtro : null)
+  const totales = totalesDe(visibles)
   const mostrarSucursal = resultados || new Set(filas.map((f) => f.sucursal)).size > 1
 
   return (
@@ -52,6 +56,15 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
           </li>
         ))}
       </ul>
+      )}
+
+      {!cargando && visibles.length > 0 && (
+        <p className="cuotas-totales" role="status" aria-label="Totales de la tabla">
+          <span><strong>{totales.cuotas}</strong> {totales.cuotas === 1 ? 'cuota con deuda' : 'cuotas con deuda'}</span>
+          <span>Saldo <strong>{soles(totales.saldo)}</strong></span>
+          <span>Mora <strong>{soles(totales.mora)}</strong></span>
+          <span>Total adeudado <strong>{soles(totales.adeudado)}</strong></span>
+        </p>
       )}
 
       {error && <div className="aviso aviso-error" role="alert">{error}</div>}
@@ -77,7 +90,7 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
         ) : visibles.length === 0 ? (
           <p className="cargando">No hay cuotas con ese estado.</p>
         ) : (
-          <div className="cobranza-tabla-envoltura">
+          <div className="cobranza-tabla-envoltura cuotas-scroll">
             <table className="tabla cartera-tabla" aria-label={resultados ? 'Resultados de la búsqueda' : 'Cuotas por cobrar'}>
               <thead>
                 <tr>
@@ -102,6 +115,9 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                         {resultados && etiquetasVisibles(f).map((texto) => (
                           <span key={texto} className="cuotas-etiqueta">{texto}</span>
                         ))}
+                        {esAbonoParcial(f) && (
+                          <span className="cuotas-etiqueta cuotas-etiqueta--parcial">Abono parcial</span>
+                        )}
                         {textoVerificacion(f.verificacion) && (
                           <span
                             className="cuotas-etiqueta cuotas-etiqueta--verificacion"
@@ -120,9 +136,19 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                         {fecha(f.vencimiento)}
                         {f.diasAtraso > 0 && <small className="cartera-detalle">{f.diasAtraso} d de atraso</small>}
                       </td>
-                      <td>{f.numero}</td>
+                      <td className="cartera-cuota">{numeroDeCuota(f)}</td>
                       <td>{soles(f.saldo)}</td>
-                      <td>{f.mora > 0 ? soles(f.mora) : '—'}</td>
+                      <td>
+                        {f.mora > 0 ? soles(f.mora) : '—'}
+                        {f.moraPausada && (
+                          <small
+                            className="cartera-detalle cuotas-pausa"
+                            title="Hubo un pago con atraso este mes: la mora no crece hasta el mes siguiente."
+                          >
+                            ⏸ Mora en pausa
+                          </small>
+                        )}
+                      </td>
                       <td><strong>{soles(f.totalAdeudado)}</strong></td>
                       <td className="cartera-acciones">
                         {puedeCobrar(f, modo) && (

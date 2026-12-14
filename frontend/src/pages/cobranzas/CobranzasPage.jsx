@@ -86,6 +86,10 @@ export default function CobranzasPage({ registro = false }) {
         setDialogo({
           tipo: 'informacion',
           titulo: confirma ? 'Abono confirmado' : 'Abono rechazado',
+          // El comprobante se emite al confirmar: se ofrece abrirlo de inmediato.
+          accionesExtra: confirma
+            ? [{ texto: 'Ver comprobante', onClick: () => { setDialogo(null); navegar(`/comprobantes/${pago.id}`) } }]
+            : undefined,
           mensaje: confirma
             ? `Abono de ${PEN.format(pago.monto)} confirmado; el saldo ya refleja la imputación.`
             : `Abono de ${PEN.format(pago.monto)} rechazado.`,
@@ -131,7 +135,7 @@ export default function CobranzasPage({ registro = false }) {
         prestamos={prestamos}
         prestamoInicial={searchParams.get('prestamo') ?? undefined}
         onRegistrado={cargar}
-        onCerrar={() => navegar('/cobranzas')}
+        onCerrar={() => navegar(searchParams.get('volver') ?? '/cobranzas')}
       />
     )
   }
@@ -312,6 +316,7 @@ export default function CobranzasPage({ registro = false }) {
           mensaje={dialogo.mensaje}
           textoAceptar={dialogo.textoAceptar}
           textoCancelar={dialogo.textoCancelar}
+          accionesExtra={dialogo.accionesExtra}
           onAceptar={dialogo.onAceptar}
           onCancelar={dialogo.onCancelar ?? dialogo.onAceptar}
           ocupado={ocupado}

@@ -1,3 +1,6 @@
+import { estadoCuota } from '../../utils/estadosCuota.js'
+import { fechaCorta } from '../../utils/formatos.js'
+import '../../pages/cartera/cartera.css'
 import { useEffect, useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
 import ValidarVoucher from './ValidarVoucher.jsx'
@@ -403,10 +406,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
 
             {prestamo && (
               <>
-                <p className="cargando cobranza-saldo-prestamo">
-                  Capital insoluto: {PEN.format(prestamo.capitalInsoluto ?? prestamo.principal)} · Desembolsado el{' '}
-                  {fecha(prestamo.desembolsadoEn)} · Estado {prestamo.estado ?? '—'}
-                </p>
+                {(prestamo.capitalInsoluto ?? prestamo.principal) > 0 && (
+                  <p className="cargando cobranza-saldo-prestamo">
+                    Capital insoluto: {PEN.format(prestamo.capitalInsoluto ?? prestamo.principal)} · Desembolsado el{' '}
+                    {fecha(prestamo.desembolsadoEn)}
+                  </p>
+                )}
 
                 <div className="cobranza-cronograma">
                   <div className="cobranza-cronograma-cabecera">
@@ -454,14 +459,14 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                                 )}
                               </td>
                               <td>{cuota.numero}</td>
-                              <td>{cuota.vencimiento}</td>
+                              <td>{fechaCorta(cuota.vencimiento)}</td>
                               <td>{PEN.format(cuota.montoProgramado)}</td>
                               <td>{PEN.format(cuota.montoAbonado)}</td>
                               <td>{cuota.mora > 0 ? <span className="cobranza-mora">{PEN.format(cuota.mora)}</span> : '—'}</td>
                               <td><strong>{PEN.format(cuota.totalAdeudado)}</strong></td>
                               <td>
-                                <span className={`cobranza-estado-cuota cobranza-estado-cuota--${cuota.estado.toLowerCase()}`}>
-                                  {cuota.estado}
+                                <span className={`cartera-chip cartera-chip--${estadoCuota(cuota.estado).clave}`}>
+                                  {estadoCuota(cuota.estado).texto}
                                 </span>
                               </td>
                             </tr>

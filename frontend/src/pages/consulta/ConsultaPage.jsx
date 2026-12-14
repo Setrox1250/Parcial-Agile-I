@@ -1,3 +1,5 @@
+import { estadoCuota } from '../../utils/estadosCuota.js'
+import '../cartera/cartera.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -38,13 +40,6 @@ function documentoDe(prestatario) {
 
 function fechaHora(valor) {
   return valor ? new Date(valor).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—'
-}
-
-function badgeCuota(estado) {
-  if (estado === 'PAGADA') return 'ok'
-  if (estado === 'VENCIDA') return 'error'
-  if (estado === 'PARCIAL') return 'info'
-  return 'muted'
 }
 
 const ESTADOS_PRESTAMO = {
@@ -162,8 +157,8 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                           <td>{soles(c.abonado)}</td>
                           <td><strong>{soles(c.saldo)}</strong></td>
                           <td>
-                            <span className={`consulta-badge consulta-badge--${badgeCuota(estadoCuotaActual)}`}>
-                              {estadoCuotaActual}
+                            <span className={`cartera-chip cartera-chip--${estadoCuota(estadoCuotaActual).clave}`}>
+                              {estadoCuota(estadoCuotaActual).texto}
                             </span>
                           </td>
                         </tr>
@@ -207,6 +202,8 @@ export default function ConsultaPage() {
   const [searchParams] = useSearchParams()
   const filtroURL = searchParams.get('q') ?? searchParams.get('dni') ?? searchParams.get('ruc') ?? ''
   const filtro = filtroURL
+  // Solo se lee al entrar: ?abrir=<id> reabre el expediente tras cobrar desde él.
+  const abrirURL = useRef(searchParams.get('abrir') ?? '').current
   const [prestatarios, setPrestatarios] = useState([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
@@ -223,13 +220,17 @@ export default function ConsultaPage() {
     async function cargar() {
       const respuesta = await listarPrestatarios()
       if (!vigente) return
-      if (respuesta.ok) setPrestatarios(respuesta.data)
-      else setError(respuesta.error)
+      if (respuesta.ok) {
+        setPrestatarios(respuesta.data)
+        // Volver de cobrar: se reabre el expediente del cliente (pestaña de pagos).
+        const abrir = abrirURL && respuesta.data.find((p) => p.id === abrirURL)
+        if (abrir) abrirPrestatario(abrir, 'pagos')
+      } else setError(respuesta.error)
       setCargando(false)
     }
     cargar()
     return () => { vigente = false }
-  }, [])
+  }, [abrirURL])
 
   async function abrirPrestatario(prestatario, modo) {
     const idSolicitud = ++solicitud.current
@@ -406,7 +407,7 @@ export default function ConsultaPage() {
                         <p className="consulta-vacio">
                           El cliente puede solicitar un préstamo de hasta {soles(elegibilidad.disponible)} según su cupo disponible.
                         </p>
-                        <PrestamoForm prestatarioId={cliente.id} onOrigenExitoso={actualizarHistorial} />
+                        <PrestamoForm prestatarioId={cliente.id} documento={documentoDe({ identidad: cliente.identidad })} onOrigenExitoso={actualizarHistorial} />
                       </>
                     ) : (
                       <>
@@ -450,7 +451,10 @@ export default function ConsultaPage() {
                                 cliente={cliente}
                                 expandido={expandido === p.id}
                                 onAlternar={() => setExpandido(expandido === p.id ? null : p.id)}
-                                onCobrar={() => navegar(`/cobranzas/registrar?prestamo=${encodeURIComponent(p.id)}`)}
+                                onCobrar={() => navegar(
+                                  `/cobranzas/registrar?prestamo=${encodeURIComponent(p.id)}`
+                                  + `&volver=${encodeURIComponent(`/consulta?abrir=${cliente.id}`)}`,
+                                )}
                               />
                             ))}
                           </tbody>

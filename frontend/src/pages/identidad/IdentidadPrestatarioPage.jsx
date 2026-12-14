@@ -19,6 +19,7 @@ export default function IdentidadPrestatarioPage() {
   const { usuario } = useAuth()
   const [consultando, setConsultando] = useState(false)
   const [resultado, setResultado] = useState(null)
+  const [documento, setDocumento] = useState('')
   const [paso, setPaso] = useState('identidad')
   // Remonta la tarjeta de elegibilidad para refrescar el cupo tras originar.
   const [revisionElegibilidad, setRevisionElegibilidad] = useState(0)
@@ -29,6 +30,7 @@ export default function IdentidadPrestatarioPage() {
   }
 
   async function manejarConsulta(dni) {
+    setDocumento(dni)
     setConsultando(true)
     setResultado(null)
     setPaso('identidad')
@@ -107,7 +109,7 @@ export default function IdentidadPrestatarioPage() {
         <>
           <div className="flujo-pagina-acciones"><Boton type="button" variante="secundario" onClick={() => setPaso('elegibilidad')}>Volver a elegibilidad</Boton></div>
           <Tarjeta titulo="Originar préstamo (TEA 30 % fija)">
-            <PrestamoForm prestatarioId={resultado.data.prestatarioId} onOrigenExitoso={manejarOrigenExitoso} />
+            <PrestamoForm prestatarioId={resultado.data.prestatarioId} documento={documento} onOrigenExitoso={manejarOrigenExitoso} />
           </Tarjeta>
         </>
       )}

@@ -104,3 +104,27 @@ export function textoVerificacion(verificacion) {
     ? `En verificación · ${verificacion.cantidad} pagos · ${monto}`
     : `En verificación · ${monto}`
 }
+
+// «7/12»: número de la cuota sobre el total de cuotas de su préstamo (si el servidor lo envía).
+export function numeroDeCuota(fila) {
+  return fila.totalCuotas > 0 ? `${fila.numero}/${fila.totalCuotas}` : String(fila.numero)
+}
+
+// La cuota tiene un abono pero aún debe saldo: «abono parcial».
+export function esAbonoParcial(fila) {
+  return fila.semaforo !== 'NEGRO' && Number(fila.abonado) > 0 && Number(fila.saldo) > 0
+}
+
+// Totales de lo que se está viendo (las filas ya pagadas no suman deuda).
+export function totalesDe(filas) {
+  const total = { cuotas: 0, saldo: 0, mora: 0, adeudado: 0 }
+  for (const f of filas) {
+    if (f.semaforo === 'NEGRO') continue
+    total.cuotas += 1
+    total.saldo += Number(f.saldo) || 0
+    total.mora += Number(f.mora) || 0
+    total.adeudado += Number(f.totalAdeudado) || 0
+  }
+  const r = (n) => Math.round(n * 100) / 100
+  return { cuotas: total.cuotas, saldo: r(total.saldo), mora: r(total.mora), adeudado: r(total.adeudado) }
+}

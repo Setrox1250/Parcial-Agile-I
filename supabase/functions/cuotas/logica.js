@@ -37,6 +37,17 @@ export function esCuotaListable({ vencimiento, totalAdeudado, hoy }) {
   return Number(totalAdeudado) > UMBRAL && vencimiento <= limiteListado(hoy);
 }
 
+// ¿La mora de la cuota está en pausa hoy? Un pago confirmado con atraso (posterior al
+// vencimiento) hecho este mes la detiene hasta fin de mes; el mes siguiente se reanuda.
+// `pagos`: [{ fecha: 'YYYY-MM-DD' (Lima), total }] con lo imputado a la cuota (capital +
+// interés + mora). Es la misma regla de mora_generada_cuota, para mostrarla en la tabla.
+export function moraEnPausa({ vencimiento, hoy, pagos }) {
+  if (!(vencimiento < hoy)) return false;
+  const inicioMes = `${hoy.slice(0, 7)}-01`;
+  return (pagos ?? []).some((p) =>
+    Number(p.total) > 0 && p.fecha > vencimiento && p.fecha >= inicioMes && p.fecha <= hoy);
+}
+
 const ORDEN = { ROJO: 0, AMARILLO: 1, VERDE: 2 };
 
 // Filas { semaforo, diasAtraso, vencimiento }: rojas (más atrasadas primero),
