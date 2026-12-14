@@ -12,6 +12,10 @@ import {
   crearSecuencia,
   cuotaAnteriorPendiente,
   textoVerificacion,
+  numeroDeCuota,
+  esAbonoParcial,
+  totalesDe,
+  resumirCronograma,
 } from './tablaCuotas.js'
 
 const fila = (cuotaId, semaforo, cambios = {}) => ({
@@ -209,4 +213,40 @@ test('textoVerificacion describe los pagos que esperan confirmación', () => {
   assert.equal(textoVerificacion({ cantidad: 0, monto: 0 }), null)
   assert.equal(textoVerificacion({ cantidad: 1, monto: 150.1 }), 'En verificación · S/ 150.10')
   assert.equal(textoVerificacion({ cantidad: 2, monto: 300 }), 'En verificación · 2 pagos · S/ 300.00')
+})
+
+test('número de cuota con el total del préstamo', () => {
+  assert.equal(numeroDeCuota({ numero: 7, totalCuotas: 12 }), '7/12')
+  assert.equal(numeroDeCuota({ numero: 1, totalCuotas: 1 }), '1/1')
+  assert.equal(numeroDeCuota({ numero: 3 }), '3')
+  assert.equal(numeroDeCuota({ numero: 3, totalCuotas: null }), '3')
+})
+
+test('abono parcial: hubo abono y todavía hay saldo', () => {
+  assert.equal(esAbonoParcial({ semaforo: 'ROJO', abonado: 50, saldo: 100 }), true)
+  assert.equal(esAbonoParcial({ semaforo: 'ROJO', abonado: 0, saldo: 100 }), false)
+  assert.equal(esAbonoParcial({ semaforo: 'ROJO', abonado: 50, saldo: 0 }), false)
+  assert.equal(esAbonoParcial({ semaforo: 'NEGRO', abonado: 50, saldo: 100 }), false)
+  assert.equal(esAbonoParcial({ semaforo: 'ROJO', saldo: 100 }), false)
+})
+
+test('totales de la tabla: suman la deuda y omiten las pagadas', () => {
+  const filas = [
+    { semaforo: 'ROJO', saldo: 100.1, mora: 5.05, totalAdeudado: 105.15 },
+    { semaforo: 'VERDE', saldo: 200, mora: 0, totalAdeudado: 200 },
+    { semaforo: 'NEGRO', saldo: 0, mora: 0, totalAdeudado: 0 },
+  ]
+  assert.deepEqual(totalesDe(filas), { cuotas: 2, saldo: 300.1, mora: 5.05, adeudado: 305.15 })
+  assert.deepEqual(totalesDe([]), { cuotas: 0, saldo: 0, mora: 0, adeudado: 0 })
+})
+
+test('avance del cronograma: pagadas y vencidas', () => {
+  const cuotas = [
+    { saldo: 0, vencimiento: '2026-11-01' },
+    { saldo: 50, vencimiento: '2026-12-01' },
+    { saldo: 50, vencimiento: '2026-12-30' },
+    { saldo: 0.001, vencimiento: '2026-12-02' },
+  ]
+  assert.deepEqual(resumirCronograma(cuotas, '2026-12-14'), { pagadas: 2, vencidas: 1 })
+  assert.deepEqual(resumirCronograma([], '2026-12-14'), { pagadas: 0, vencidas: 0 })
 })

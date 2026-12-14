@@ -8,6 +8,8 @@
 //                                     con estadoPrestamo, etiquetas y cobrable. Máximo 200 filas
 //                                     y, por nombre, 30 clientes (truncado: true si hay más).
 //                                     No incluye préstamos PENDIENTE_DESEMBOLSO ni ANULADO_SIN_DESEMBOLSO.
+//                                     Cada fila trae además totalCuotas (de cuántas es el préstamo),
+//                                     abonado y moraPausada (un pago con atraso detiene la mora el resto del mes).
 //   GET /cuotas?verificar=<id>,... -> { hoy, cuotas: [{ cuotaId, totalAdeudado, pagada }] }
 //                                     para confirmar con el servidor qué cuotas quedaron pagadas.
 //   GET /cuotas?fondos=1           -> { fondos: [...] }: fondo para prestar por sucursal (ADMIN: todas las
@@ -22,7 +24,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
+  moraEnPausa, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
@@ -40,7 +42,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const SELECT_CUOTA =
   "id, prestamo_id, numero, vencimiento, total_programado, " +
-  "prestamos!inner(id, estado, sucursal_id, " +
+  "prestamos!inner(id, estado, sucursal_id, plazo_meses, " +
   "prestatarios!inner(tipo, personas_naturales(dni, nombres, apellido_paterno, apellido_materno), " +
   "empresas(ruc, razon_social)), sucursales(nombre))";
 
@@ -64,18 +66,42 @@ function lotes(lista, tamano = TAMANO_LOTE) {
   return salida;
 }
 
-// Saldo y mora por cuota: { cuota_id -> { saldo, mora } }.
+// Pagos confirmados imputados a cada cuota: { cuota_id -> [{ fecha, total }] }, para saber
+// si la mora está en pausa (un pago con atraso la detiene hasta fin de mes).
+async function pagosPorCuota(admin, ids) {
+  const resultado = new Map();
+  for (const lote of lotes(ids)) {
+    const { data, error } = await admin.from("pagos_imputaciones")
+      .select("cuota_id, importe_capital, importe_interes, importe_mora, pagos!inner(estado, registrado_en)")
+      .in("cuota_id", lote).eq("pagos.estado", "CONFIRMADO");
+    if (error) throw new Error(`imputaciones: ${error.message}`);
+    for (const r of data ?? []) {
+      const lista = resultado.get(r.cuota_id) ?? [];
+      lista.push({
+        fecha: hoyLima(new Date(r.pagos.registrado_en)),
+        total: Number(r.importe_capital) + Number(r.importe_interes) + Number(r.importe_mora),
+      });
+      resultado.set(r.cuota_id, lista);
+    }
+  }
+  return resultado;
+}
+
+// Saldo y mora por cuota: { cuota_id -> { abonado, mora, pagos } }.
 async function saldosYMora(admin, cuotas, hoy) {
   const resultado = new Map();
   for (const lote of lotes(cuotas.map((c) => c.id))) {
-    const [tot, mor] = await Promise.all([
+    const [tot, mor, pagos] = await Promise.all([
       admin.from("cuotas_totales_imputados").select("cuota_id, total_abonado").in("cuota_id", lote),
       admin.rpc("mora_cuotas", { p_cuota_ids: lote, p_fecha: hoy }),
+      pagosPorCuota(admin, lote),
     ]);
     if (tot.error || mor.error) throw new Error(`saldos: ${(tot.error ?? mor.error).message}`);
     const abonado = new Map((tot.data ?? []).map((t) => [t.cuota_id, Number(t.total_abonado)]));
     const mora = new Map((mor.data ?? []).map((m) => [m.cuota_id, Number(m.mora_pendiente)]));
-    for (const id of lote) resultado.set(id, { abonado: abonado.get(id) ?? 0, mora: mora.get(id) ?? 0 });
+    for (const id of lote) {
+      resultado.set(id, { abonado: abonado.get(id) ?? 0, mora: mora.get(id) ?? 0, pagos: pagos.get(id) ?? [] });
+    }
   }
   return resultado;
 }
@@ -83,7 +109,18 @@ async function saldosYMora(admin, cuotas, hoy) {
 function montos(cuota, detalle) {
   const saldo = Math.max(0, redondear(Number(cuota.total_programado) - (detalle?.abonado ?? 0)));
   const mora = redondear(detalle?.mora ?? 0);
-  return { saldo, mora, totalAdeudado: redondear(saldo + mora) };
+  return { saldo, mora, abonado: redondear(detalle?.abonado ?? 0), totalAdeudado: redondear(saldo + mora) };
+}
+
+// Datos de la fila que dependen del préstamo y de los pagos de la cuota: de cuántas cuotas
+// es el préstamo (plazo_meses = cantidad de cuotas), cuánto se abonó y si la mora está en pausa.
+function contexto(c, m, detalle, hoy) {
+  return {
+    totalCuotas: c.prestamos?.plazo_meses ?? null,
+    abonado: m.abonado,
+    moraPausada: m.totalAdeudado > UMBRAL_PAGADA
+      && moraEnPausa({ vencimiento: c.vencimiento, hoy, pagos: detalle?.pagos }),
+  };
 }
 
 // Pagos por transferencia o Yape que esperan verificación, por préstamo.
@@ -144,6 +181,7 @@ async function listar(admin, perfil, hoy) {
         cuotaId: c.id,
         prestamoId: c.prestamo_id,
         numero: c.numero,
+        ...contexto(c, m, detalles.get(c.id), hoy),
         prestatario: ficha(c.prestamos?.prestatarios),
         sucursal: c.prestamos?.sucursales?.nombre ?? null,
         vencimiento: c.vencimiento,
@@ -202,6 +240,7 @@ async function buscar(admin, perfil, busqueda, hoy) {
       cuotaId: c.id,
       prestamoId: c.prestamo_id,
       numero: c.numero,
+      ...contexto(c, m, detalles.get(c.id), hoy),
       prestatario: ficha(c.prestamos?.prestatarios),
       sucursal: c.prestamos?.sucursales?.nombre ?? null,
       vencimiento: c.vencimiento,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import CampoTexto from '../ui/CampoTexto.jsx'
 import Boton from '../ui/Boton.jsx'
 import Alerta from '../ui/Alerta.jsx'
@@ -11,6 +12,7 @@ import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { fechasDemo, hoyLima } from '../../utils/fechasPrestamo.js'
 import { soles } from '../../utils/dinero.js'
+import { fechaCorta } from '../../utils/formatos.js'
 import './prestamo.css'
 
 // Cuotas de 30 días cada una; el servidor valida el mismo rango.
@@ -25,8 +27,9 @@ const PASOS = [
 // confirmación del cronograma, con retorno al paso anterior y un único botón
 // de confirmación. Monto PEN, número de cuotas (cada una a 30 días), fecha de originación y TEA 30 % fija.
 // ADMIN elige sucursal (RN-30).
-export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
+export default function PrestamoForm({ prestatarioId, documento, onOrigenExitoso }) {
   const { usuario } = useAuth()
+  const navegar = useNavigate()
   const esAdmin = usuario?.rol === 'ADMIN'
   const permiteFechaAnterior = usuario?.originacion_modo_demo === true
 
@@ -184,12 +187,22 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         return
       }
       const prestamo = respuesta.data?.prestamo
+      const n = preview.cuotas.length
+      const vence = n === 1
+        ? `La cuota vence el ${fechaCorta(preview.cuotas[0].vencimiento)}.`
+        : `Son ${n} cuotas; la primera vence el ${fechaCorta(preview.cuotas[0].vencimiento)} y la última el ${fechaCorta(preview.cuotas[n - 1].vencimiento)}.`
       setDialogo({
         tipo: 'informacion',
         titulo: respuesta.data.idempotente ? 'Operación ya registrada' : 'Préstamo registrado',
+        textoAceptar: 'Registrar otro préstamo',
+        // Siguientes pasos: imprimir el contrato o ver las cuotas del cliente en Resumen.
+        accionesExtra: [
+          { texto: 'Imprimir contrato', onClick: () => navegar(`/contratos/${prestamo.id}`) },
+          ...(documento ? [{ texto: 'Ver cuotas del cliente', onClick: () => navegar(`/inicio?q=${encodeURIComponent(documento)}`) }] : []),
+        ],
         mensaje: respuesta.data.idempotente
           ? 'El préstamo ya tenía un desembolso registrado. No se duplicó la entrega.'
-          : `Se activó el préstamo de ${soles(prestamo.principal)} y se registró la entrega ${metodo === 'EFECTIVO' ? 'en efectivo' : 'por transferencia'}. La cuota vence el ${preview.cuotas[0].vencimiento}.`,
+          : `Se activó el préstamo de ${soles(prestamo.principal)} y se registró la entrega ${metodo === 'EFECTIVO' ? 'en efectivo' : 'por transferencia'}. ${vence}`,
       })
       onOrigenExitoso?.()
     } catch (error) {
@@ -398,7 +411,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
           tipo={dialogo.tipo}
           titulo={dialogo.titulo}
           mensaje={dialogo.mensaje}
-          textoAceptar={dialogo.accion === 'reposicion' ? 'Solicitar reposición' : undefined}
+          textoAceptar={dialogo.accion === 'reposicion' ? 'Solicitar reposición' : dialogo.textoAceptar}
+          accionesExtra={dialogo.accionesExtra}
           textoCancelar={dialogo.accion === 'reposicion' ? 'Cerrar' : undefined}
           ocupado={solicitando}
           onAceptar={dialogo.accion === 'reposicion' ? pedirReposicion : dialogo.tipo === 'informacion' ? reiniciar : () => setDialogo(null)}

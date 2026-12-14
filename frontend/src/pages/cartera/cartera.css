@@ -8,6 +8,7 @@
 .cartera-chip--amarillo { background: #fff6bf; color: #6b5300; border-color: #f0d94d; }
 .cartera-chip--verde { background: #def7e5; color: #14532d; border-color: #86d9a0; }
 .cartera-chip--negro { background: #1f2937; color: #fff; border-color: #111827; }
+.cartera-chip--parcial { background: #e8f3fb; color: #0b5a8a; border-color: #a9d0ea; }
 .cartera-chip--normal { background: #eef2f7; color: #374151; border-color: #d3dae4; }
 
 /* La fila entera lleva el color para que se lea de un vistazo. */

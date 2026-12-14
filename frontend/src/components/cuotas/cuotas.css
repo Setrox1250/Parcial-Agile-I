@@ -23,3 +23,15 @@
 /* Fondo por sucursal en Inicio */
 .inicio .cartera-fondos { margin-bottom: 18px; }
 .aviso--atencion { border: 1px solid #f0c98a; background: #fff6e6; color: #8a5400; font-weight: 600; }
+
+/* Barra de totales sobre la tabla y scroll propio con cabecera fija. */
+.cuotas-totales { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: 0 0 .6rem; padding: .55rem .9rem; border: 1px solid var(--border, #dbe3ea); border-radius: 10px; background: #fff; font-size: .86rem; color: #526575; }
+.cuotas-totales strong { color: #14212b; }
+.inicio-cuotas .cobranza-tabla-envoltura.cuotas-scroll { max-height: min(68vh, 640px); }
+.cuotas-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f8fafb; box-shadow: 0 1px 0 var(--border, #dbe3ea); }
+.cuotas-etiqueta--parcial { color: #0b5a8a; background: #e8f3fb; }
+.cuotas-pausa { color: #0b5a8a; opacity: 1; }
+.cartera-cuota { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* En el modal de cobro el título ya está en la cabecera del modal. */
+.pagina-cabecera--oculta { display: none; }

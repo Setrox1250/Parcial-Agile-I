@@ -54,6 +54,7 @@ export default function CobranzasPage({ registro = false }) {
       setRecientes(respuesta.data.recientes)
     }
     setCargando(false)
+    window.dispatchEvent(new Event('pagos-actualizados'))
   }, [prestamoPedido])
 
   useEffect(() => {
@@ -86,6 +87,10 @@ export default function CobranzasPage({ registro = false }) {
         setDialogo({
           tipo: 'informacion',
           titulo: confirma ? 'Abono confirmado' : 'Abono rechazado',
+          // El comprobante se emite al confirmar: se ofrece abrirlo de inmediato.
+          accionesExtra: confirma
+            ? [{ texto: 'Ver comprobante', onClick: () => { setDialogo(null); navegar(`/comprobantes/${pago.id}`) } }]
+            : undefined,
           mensaje: confirma
             ? `Abono de ${PEN.format(pago.monto)} confirmado; el saldo ya refleja la imputación.`
             : `Abono de ${PEN.format(pago.monto)} rechazado.`,
@@ -131,7 +136,7 @@ export default function CobranzasPage({ registro = false }) {
         prestamos={prestamos}
         prestamoInicial={searchParams.get('prestamo') ?? undefined}
         onRegistrado={cargar}
-        onCerrar={() => navegar('/cobranzas')}
+        onCerrar={() => navegar(searchParams.get('volver') ?? '/cobranzas')}
       />
     )
   }
@@ -158,9 +163,9 @@ export default function CobranzasPage({ registro = false }) {
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            Efectivo y Yape por Mercado Pago se confirman al registrarlos; la transferencia CCI queda en verificación
-            hasta que se valide el voucher o se confirme el abono contra el banco (RN-23). Mientras tanto
-            no baja la deuda. Cada pago confirmado genera su comprobante.
+            Elige el préstamo y las cuotas. Efectivo, tarjeta y Yape por Mercado Pago se confirman al instante;
+            la transferencia queda por verificar más abajo y no baja la deuda hasta confirmarla.
+            Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -312,6 +317,7 @@ export default function CobranzasPage({ registro = false }) {
           mensaje={dialogo.mensaje}
           textoAceptar={dialogo.textoAceptar}
           textoCancelar={dialogo.textoCancelar}
+          accionesExtra={dialogo.accionesExtra}
           onAceptar={dialogo.onAceptar}
           onCancelar={dialogo.onCancelar ?? dialogo.onAceptar}
           ocupado={ocupado}

@@ -22,6 +22,7 @@ export default function EmpresaPage() {
   const [consultando, setConsultando] = useState(false)
   const [confirmandoEmpresa, setConfirmandoEmpresa] = useState(false)
   const [resultado, setResultado] = useState(null)
+  const [documento, setDocumento] = useState('')
   const [paso, setPaso] = useState('empresa')
   const [revisionElegibilidad, setRevisionElegibilidad] = useState(0)
   const [consultandoRepresentante, setConsultandoRepresentante] = useState(false)
@@ -84,6 +85,7 @@ export default function EmpresaPage() {
   }
 
   async function manejarConsulta(ruc) {
+    setDocumento(ruc)
     setConsultando(true)
     setResultado(null)
     setPaso('empresa')
@@ -259,7 +261,7 @@ export default function EmpresaPage() {
         <>
           <div className="flujo-pagina-acciones"><Boton type="button" variante="secundario" onClick={() => setPaso('elegibilidad')}>Volver a elegibilidad</Boton></div>
           <Tarjeta titulo="Originar préstamo empresarial (TEA 30 % fija)">
-            <PrestamoForm prestatarioId={resultado.data.prestatarioId} onOrigenExitoso={manejarOrigenExitoso} />
+            <PrestamoForm prestatarioId={resultado.data.prestatarioId} documento={documento} onOrigenExitoso={manejarOrigenExitoso} />
           </Tarjeta>
         </>
       )}

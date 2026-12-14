@@ -1,3 +1,6 @@
+import { soles } from './dinero.js'
+import { hoyLima } from './fechasPrestamo.js'
+
 // Utilidades puras de la tabla de cuotas de Inicio.
 
 export const ETIQUETAS = {
@@ -99,8 +102,45 @@ export function crearSecuencia() {
 // y por eso no bajan la deuda de la fila. null si no hay ninguno.
 export function textoVerificacion(verificacion) {
   if (!verificacion || !(verificacion.cantidad > 0)) return null
-  const monto = `S/ ${Number(verificacion.monto).toFixed(2)}`
+  const monto = soles(verificacion.monto)
   return verificacion.cantidad > 1
     ? `En verificación · ${verificacion.cantidad} pagos · ${monto}`
     : `En verificación · ${monto}`
+}
+
+// «7/12»: número de la cuota sobre el total de cuotas de su préstamo (si el servidor lo envía).
+export function numeroDeCuota(fila) {
+  return fila.totalCuotas > 0 ? `${fila.numero}/${fila.totalCuotas}` : String(fila.numero)
+}
+
+// La cuota tiene un abono pero aún debe saldo: «abono parcial».
+export function esAbonoParcial(fila) {
+  return fila.semaforo !== 'NEGRO' && Number(fila.abonado) > 0 && Number(fila.saldo) > 0
+}
+
+// Totales de lo que se está viendo (las filas ya pagadas no suman deuda).
+export function totalesDe(filas) {
+  const total = { cuotas: 0, saldo: 0, mora: 0, adeudado: 0 }
+  for (const f of filas) {
+    if (f.semaforo === 'NEGRO') continue
+    total.cuotas += 1
+    total.saldo += Number(f.saldo) || 0
+    total.mora += Number(f.mora) || 0
+    total.adeudado += Number(f.totalAdeudado) || 0
+  }
+  const r = (n) => Math.round(n * 100) / 100
+  return { cuotas: total.cuotas, saldo: r(total.saldo), mora: r(total.mora), adeudado: r(total.adeudado) }
+}
+
+// Avance del cronograma de un préstamo (Expediente): cuotas pagadas y vencidas.
+// `estadoCuotaDerivado` del expediente usa los mismos nombres: PAGADA, VENCIDA, PARCIAL, PENDIENTE.
+export function resumirCronograma(cuotas, hoy = hoyLima()) {
+  let pagadas = 0
+  let vencidas = 0
+  for (const c of cuotas ?? []) {
+    const saldo = Number(c.saldo) || 0
+    if (saldo <= 0.005) pagadas += 1
+    else if (String(c.vencimiento ?? '').slice(0, 10) < hoy) vencidas += 1
+  }
+  return { pagadas, vencidas }
 }

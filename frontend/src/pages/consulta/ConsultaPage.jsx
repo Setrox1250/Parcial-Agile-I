@@ -1,3 +1,7 @@
+import { resumirCronograma } from '../../utils/tablaCuotas.js'
+import { fechaCorta } from '../../utils/formatos.js'
+import { estadoCuota } from '../../utils/estadosCuota.js'
+import '../cartera/cartera.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -40,13 +44,6 @@ function fechaHora(valor) {
   return valor ? new Date(valor).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 
-function badgeCuota(estado) {
-  if (estado === 'PAGADA') return 'ok'
-  if (estado === 'VENCIDA') return 'error'
-  if (estado === 'PARCIAL') return 'info'
-  return 'muted'
-}
-
 const ESTADOS_PRESTAMO = {
   ACTIVO: { badge: 'ok', texto: 'Activo', detalle: 'Tiene saldo pendiente y permite registrar cobros.' },
   PAGADO: { badge: 'ok', texto: 'Pagado', detalle: 'El préstamo ya no tiene saldo pendiente.' },
@@ -70,17 +67,28 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
   const totalProgramado = cuotas.reduce((total, cuota) => total + Number(cuota.totalProgramado ?? 0), 0)
   const saldoPendiente = cuotas.reduce((total, c) => total + Number(c.saldo), 0)
   const cobrable = estado === 'ACTIVO' && saldoPendiente > 0.005
+  const resumen = resumirCronograma(cuotas)
   const estadoActual = estadoPrestamo(estado)
 
   return (
     <>
       <tr className="consulta-fila" onClick={onAlternar}>
-        <td className="consulta-expandir" aria-hidden="true">{expandido ? '▾' : '▸'}</td>
+        <td className="consulta-expandir">
+          <button
+            type="button"
+            className="consulta-expandir-boton"
+            aria-expanded={expandido}
+            aria-label={expandido ? 'Ocultar cuotas del préstamo' : 'Ver cuotas del préstamo'}
+            onClick={(e) => { e.stopPropagation(); onAlternar() }}
+          >
+            {expandido ? '▾' : '▸'}
+          </button>
+        </td>
         <td>{sucursal ?? '—'}</td>
         <td><strong>{soles(principal)}</strong></td>
         <td>{cuotas.length > 1 ? `${cuotas.length} cuotas` : '30 días'}</td>
         <td>{(Number(tea) * 100).toFixed(2)} %</td>
-        <td>{String(fechaOriginacion ?? '').slice(0, 10)}</td>
+        <td>{fechaCorta(fechaOriginacion)}</td>
         <td>
           <span className={`consulta-badge consulta-badge--${estadoActual.badge}`} title={estadoActual.detalle}>
             {estadoActual.texto}
@@ -129,13 +137,19 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
               <p className="consulta-desembolso">
                 Desembolsado {soles(desembolso.importe)} · {desembolso.metodo}
                 {desembolso.referencia ? ` · Ref. ${desembolso.referencia}` : ''} ·{' '}
-                {String(desembolso.fecha).slice(0, 10)}
+                {fechaCorta(desembolso.fecha)}
               </p>
             )}
             {cuotas.length === 0 ? (
               <p className="consulta-vacio">Este préstamo no tiene un cronograma de cuotas disponible.</p>
             ) : (
-              <div className="consulta-tabla-envoltura">
+              <>
+              <p className="consulta-progreso" role="status">
+                <strong>{resumen.pagadas}</strong> de {cuotas.length} cuotas pagadas
+                {resumen.vencidas > 0 && <> · <span className="consulta-progreso--vencidas">{resumen.vencidas} vencida{resumen.vencidas === 1 ? '' : 's'}</span></>}
+                {' '}· Saldo {soles(saldoPendiente)}
+              </p>
+              <div className="consulta-tabla-envoltura consulta-cronograma-scroll">
                 <table className="consulta-cronograma">
                   <thead>
                     <tr>
@@ -155,15 +169,15 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                       return (
                         <tr key={c.numero}>
                           <td>{c.numero}</td>
-                          <td>{String(c.vencimiento ?? '').slice(0, 10)}</td>
+                          <td>{fechaCorta(c.vencimiento)}</td>
                           <td>{soles(c.capitalProgramado)}</td>
                           <td>{soles(c.interesProgramado)}</td>
                           <td>{soles(c.totalProgramado)}</td>
                           <td>{soles(c.abonado)}</td>
                           <td><strong>{soles(c.saldo)}</strong></td>
                           <td>
-                            <span className={`consulta-badge consulta-badge--${badgeCuota(estadoCuotaActual)}`}>
-                              {estadoCuotaActual}
+                            <span className={`cartera-chip cartera-chip--${estadoCuota(estadoCuotaActual).clave}`}>
+                              {estadoCuota(estadoCuotaActual).texto}
                             </span>
                           </td>
                         </tr>
@@ -172,6 +186,7 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
 
             <h4>Pagos del préstamo ({pagos.length})</h4>
@@ -207,6 +222,8 @@ export default function ConsultaPage() {
   const [searchParams] = useSearchParams()
   const filtroURL = searchParams.get('q') ?? searchParams.get('dni') ?? searchParams.get('ruc') ?? ''
   const filtro = filtroURL
+  // Solo se lee al entrar: ?abrir=<id> reabre el expediente tras cobrar desde él.
+  const abrirURL = useRef(searchParams.get('abrir') ?? '').current
   const [prestatarios, setPrestatarios] = useState([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
@@ -223,13 +240,17 @@ export default function ConsultaPage() {
     async function cargar() {
       const respuesta = await listarPrestatarios()
       if (!vigente) return
-      if (respuesta.ok) setPrestatarios(respuesta.data)
-      else setError(respuesta.error)
+      if (respuesta.ok) {
+        setPrestatarios(respuesta.data)
+        // Volver de cobrar: se reabre el expediente del cliente (pestaña de pagos).
+        const abrir = abrirURL && respuesta.data.find((p) => p.id === abrirURL)
+        if (abrir) abrirPrestatario(abrir, 'pagos')
+      } else setError(respuesta.error)
       setCargando(false)
     }
     cargar()
     return () => { vigente = false }
-  }, [])
+  }, [abrirURL])
 
   async function abrirPrestatario(prestatario, modo) {
     const idSolicitud = ++solicitud.current
@@ -406,7 +427,7 @@ export default function ConsultaPage() {
                         <p className="consulta-vacio">
                           El cliente puede solicitar un préstamo de hasta {soles(elegibilidad.disponible)} según su cupo disponible.
                         </p>
-                        <PrestamoForm prestatarioId={cliente.id} onOrigenExitoso={actualizarHistorial} />
+                        <PrestamoForm prestatarioId={cliente.id} documento={documentoDe({ identidad: cliente.identidad })} onOrigenExitoso={actualizarHistorial} />
                       </>
                     ) : (
                       <>
@@ -450,7 +471,10 @@ export default function ConsultaPage() {
                                 cliente={cliente}
                                 expandido={expandido === p.id}
                                 onAlternar={() => setExpandido(expandido === p.id ? null : p.id)}
-                                onCobrar={() => navegar(`/cobranzas/registrar?prestamo=${encodeURIComponent(p.id)}`)}
+                                onCobrar={() => navegar(
+                                  `/cobranzas/registrar?prestamo=${encodeURIComponent(p.id)}`
+                                  + `&volver=${encodeURIComponent(`/consulta?abrir=${cliente.id}`)}`,
+                                )}
                               />
                             ))}
                           </tbody>
@@ -505,7 +529,7 @@ export default function ConsultaPage() {
                       <>
                         <Alerta tipo="info">
                           Seguimiento interno de cobranza; no equivale a un proceso judicial. El expediente
-                          es inmutable y permanece en el historial aunque se regularice (RN-28).
+                          es inmutable y permanece en el historial aunque se regularice.
                         </Alerta>
                         <ul className="consulta-expedientes">
                           {expedientes.map((x) => (

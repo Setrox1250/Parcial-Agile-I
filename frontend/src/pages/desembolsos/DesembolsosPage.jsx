@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { anularDesembolso, confirmarDesembolso, listarDesembolsos } from '../../services/desembolso'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
+import Dialogo from '../../components/ui/Dialogo.jsx'
 import { soles } from '../../utils/dinero.js'
+import { nombreMedio } from '../../utils/medios.js'
+import { Link } from 'react-router-dom'
 
 const fecha = (texto) => (texto ? new Date(texto).toLocaleString('es-PE') : '—')
 
@@ -13,6 +16,7 @@ export default function DesembolsosPage() {
   const [mensaje, setMensaje] = useState(null)
   const [enCurso, setEnCurso] = useState(null)
   const [cargando, setCargando] = useState(true)
+  const [porAnular, setPorAnular] = useState(null)
   // Clave idempotente por préstamo: un reintento no duplica la entrega.
   const claves = useRef(new Map())
 
@@ -56,7 +60,7 @@ export default function DesembolsosPage() {
   }
 
   async function anular(prestamo) {
-    if (!window.confirm(`¿Anular el préstamo de ${soles(prestamo.principal)}? Se libera la reserva de cupo.`)) return
+    setPorAnular(null)
     setError(null); setMensaje(null); setEnCurso(prestamo.id)
     const respuesta = await anularDesembolso(prestamo.id)
     setEnCurso(null)
@@ -112,7 +116,7 @@ export default function DesembolsosPage() {
                       <button type="button" className="btn" disabled={ocupado || (forma.metodo === 'TRANSFERENCIA' && !forma.referencia.trim())} onClick={() => confirmar(p)}>
                         {ocupado ? 'Procesando…' : 'Confirmar entrega'}
                       </button>
-                      <button type="button" className="btn btn-secundario" disabled={ocupado} onClick={() => anular(p)}>Anular</button>
+                      <button type="button" className="btn btn-secundario" disabled={ocupado} onClick={() => setPorAnular(p)}>Anular</button>
                     </div>
                   </td>
                 </tr>
@@ -135,18 +139,26 @@ export default function DesembolsosPage() {
         ) : (
           <TablaDatos
             filas={historial}
-            columnas={['Fecha', 'Préstamo', 'Importe', 'Método', 'Referencia', 'Sucursal']}
+            columnas={['Fecha', 'Cliente', 'Importe', 'Método', 'Referencia', 'Sucursal']}
             clave={(d) => d.id}
-            buscarEn={(d) => `${d.prestamoId} ${d.importe} ${d.metodo} ${d.referencia ?? ''} ${d.sucursal ?? ''}`}
+            buscarEn={(d) => `${d.prestatario?.nombre ?? ''} ${d.prestatario?.documento ?? ''} ${d.importe} ${d.metodo} ${d.referencia ?? ''} ${d.sucursal ?? ''}`}
             filtros={[
               { id: 'metodo', etiqueta: 'Método', todas: 'Todos los métodos', opciones: [{ valor: 'EFECTIVO', etiqueta: 'Efectivo' }, { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' }], coincide: (d, valor) => d.metodo === valor },
             ]}
             renderFila={(d) => (
                 <tr key={d.id}>
                   <td>{fecha(d.fecha)}</td>
-                  <td title={d.prestamoId}>{d.prestamoId.slice(0, 8)}</td>
+                  <td>
+                    <strong>{d.prestatario?.nombre ?? '—'}</strong>
+                    <small className="cartera-detalle">
+                      {d.prestatario?.documento ?? '—'}{d.cuotas > 1 ? ` · ${d.cuotas} cuotas` : ''}
+                    </small>
+                    {d.prestatario?.documento && (
+                      <Link className="cartera-detalle" to={`/inicio?q=${encodeURIComponent(d.prestatario.documento)}`}>Ver cuotas</Link>
+                    )}
+                  </td>
                   <td>{soles(d.importe)}</td>
-                  <td>{d.metodo}</td>
+                  <td>{nombreMedio(d.metodo)}</td>
                   <td>{d.referencia ?? '—'}</td>
                   <td>{d.sucursal ?? '—'}</td>
                 </tr>
@@ -154,6 +166,16 @@ export default function DesembolsosPage() {
           />
         )}
       </div>
+      {porAnular && (
+        <Dialogo
+          tipo="confirmacion"
+          titulo="Anular préstamo"
+          mensaje={`¿Anular el préstamo de ${soles(porAnular.principal)}${porAnular.prestatario?.nombre ? ` a ${porAnular.prestatario.nombre}` : ''}? Se libera la reserva de cupo y no se entrega dinero.`}
+          textoAceptar="Anular préstamo"
+          onAceptar={() => anular(porAnular)}
+          onCancelar={() => setPorAnular(null)}
+        />
+      )}
     </section>
   )
 }

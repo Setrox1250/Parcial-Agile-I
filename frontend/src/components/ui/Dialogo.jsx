@@ -5,6 +5,7 @@ import './ui.css'
 //   tipo: 'confirmacion' (Aceptar + Cancelar)
 //         'advertencia'  (solo Aceptar, acento ámbar)
 //         'informacion'  (solo Aceptar, acento teal)
+//   accionesExtra: [{ texto, onClick }] botones secundarios antes de Aceptar.
 export default function Dialogo({
   tipo = 'informacion',
   titulo,
@@ -14,6 +15,7 @@ export default function Dialogo({
   onAceptar,
   onCancelar,
   ocupado = false,
+  accionesExtra = [],
 }) {
   const simbolo = tipo === 'confirmacion' ? '?' : tipo === 'advertencia' ? '!' : 'i'
 
@@ -37,6 +39,11 @@ export default function Dialogo({
               {textoCancelar}
             </button>
           )}
+          {accionesExtra.map((a) => (
+            <button key={a.texto} type="button" className="btn btn-secundario" onClick={a.onClick} disabled={ocupado}>
+              {a.texto}
+            </button>
+          ))}
           <button type="button" className="btn" onClick={onAceptar} disabled={ocupado}>
             {ocupado ? 'Procesando…' : textoAceptar}
           </button>

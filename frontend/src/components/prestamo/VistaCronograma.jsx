@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/formatos.js'
 import CampoTexto from '../ui/CampoTexto.jsx'
 import Alerta from '../ui/Alerta.jsx'
 import Boton from '../ui/Boton.jsx'
@@ -79,7 +80,7 @@ export default function VistaCronograma({
             {cuotas.map((c) => (
               <tr key={c.numero}>
                 <td>{c.numero}</td>
-                <td>{c.vencimiento}</td>
+                <td>{fechaCorta(c.vencimiento)}</td>
                 <td>{soles(c.capital)}</td>
                 <td>{soles(c.interes)}</td>
                 <td>{soles(c.total)}</td>

@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { Link, useSearchParams } from 'react-router-dom'
 import CuotasPorCobrar from '../components/cuotas/CuotasPorCobrar.jsx'
 import FondosSucursal from '../components/cuotas/FondosSucursal.jsx'
+import { nombreRol } from '../utils/etiquetas.js'
 
 const MIN_BUSQUEDA = 3
 
@@ -43,28 +44,13 @@ export default function Inicio() {
     <section className="inicio">
       <div className="inicio-cabecera">
         <div>
-          <p className="inicio-eyebrow">CENTRO DE OPERACIONES</p>
+          <p className="inicio-eyebrow">RESUMEN</p>
           <h1>Buenos días, {usuario.nombre_visible}</h1>
           <p className="inicio-descripcion">
-            Prioriza tu trabajo de hoy y continúa cada operación sin perder el contexto del cliente.
+            Cuotas vencidas y las que vencen este mes: cobra desde la tabla o busca a un cliente.
           </p>
         </div>
         <div className="inicio-saludo" aria-hidden="true">{usuario.nombre_visible?.trim()?.[0]?.toUpperCase() ?? 'P'}</div>
-      </div>
-
-      <div className="inicio-resumen" aria-label="Resumen de tu cuenta">
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono" aria-hidden="true">⌂</span>
-          <div><p>Tu rol</p><strong>{usuario.rol}</strong></div>
-        </article>
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono" aria-hidden="true">⌖</span>
-          <div><p>Sucursal</p><strong>{usuario.sucursal_nombre ?? 'Global'}</strong></div>
-        </article>
-        <article className="inicio-resumen-card">
-          <span className="inicio-icono inicio-icono--estado" aria-hidden="true">✓</span>
-          <div><p>Estado de cuenta</p><strong>{usuario.activo ? 'Activo' : 'Inactivo'}</strong></div>
-        </article>
       </div>
 
       {puedeGestionarCartera && (
@@ -122,6 +108,21 @@ export default function Inicio() {
           )}
         </div>
       </section>
+
+      <div className="inicio-resumen" aria-label="Resumen de tu cuenta">
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono" aria-hidden="true">⌂</span>
+          <div><p>Tu rol</p><strong>{nombreRol(usuario.rol)}</strong></div>
+        </article>
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono" aria-hidden="true">⌖</span>
+          <div><p>Sucursal</p><strong>{usuario.sucursal_nombre ?? 'Global'}</strong></div>
+        </article>
+        <article className="inicio-resumen-card">
+          <span className="inicio-icono inicio-icono--estado" aria-hidden="true">✓</span>
+          <div><p>Estado de cuenta</p><strong>{usuario.activo ? 'Activo' : 'Inactivo'}</strong></div>
+        </article>
+      </div>
 
       <div className="inicio-info">
         <span className="inicio-info-icono" aria-hidden="true">i</span>

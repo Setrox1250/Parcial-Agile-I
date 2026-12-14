@@ -1,3 +1,6 @@
+import { estadoCuota } from '../../utils/estadosCuota.js'
+import { fechaCorta } from '../../utils/formatos.js'
+import '../../pages/cartera/cartera.css'
 import { useEffect, useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
 import ValidarVoucher from './ValidarVoucher.jsx'
@@ -56,7 +59,7 @@ function etiquetaPrestamo(prestamo) {
 //   onRegistrado    -> se invoca tras registrar el pago (recargar datos)
 //   onCerrar        -> vuelve a la página de cobranza
 // Flujo por pasos de página completa: Datos -> Confirmación -> Resultado.
-export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrado, onCerrar }) {
+export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrado, onCerrar, onPaso, compacto = false }) {
   const inicial = prestamos.find((p) => p.id === prestamoInicial) ?? null
   const cuotasIniciales = inicial?.cuotas ?? []
   const siguienteInicial = cuotasIniciales.find((c) => c.totalAdeudado > 0)
@@ -65,6 +68,8 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   // El efectivo sale de la caja de un supervisor: el administrador no puede abrir caja.
   const puedeEfectivo = usuario?.rol !== 'ADMIN'
   const [paso, setPaso] = useState('datos')
+  // El modal del panel solo se deja cerrar (× / Escape) mientras no hay nada a medias.
+  useEffect(() => { onPaso?.(paso) }, [paso, onPaso])
   const [prestamoId, setPrestamoId] = useState(inicial?.id ?? '')
   const [cuotas, setCuotas] = useState(cuotasIniciales)
   const [cargandoCuotas, setCargandoCuotas] = useState(false)
@@ -79,6 +84,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const [yapeValidable, setYapeValidable] = useState(false)
   const [orden, setOrden] = useState(null)
   const navegar = useNavigate()
+  const [filtroPrestamo, setFiltroPrestamo] = useState('')
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [dialogo, setDialogo] = useState(null)
@@ -109,6 +115,11 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   }, [])
 
   const prestamo = prestamos.find((p) => p.id === prestamoId) ?? inicial
+  // El filtro de búsqueda nunca oculta el préstamo ya elegido.
+  const textoFiltro = filtroPrestamo.trim().toLowerCase()
+  const prestamosVisibles = textoFiltro
+    ? prestamos.filter((p) => p.id === prestamoId || etiquetaPrestamo(p).toLowerCase().includes(textoFiltro))
+    : prestamos
   const cuotasPendientes = cuotas.filter((c) => c.totalAdeudado > 0)
   const seleccionado = cuotasPendientes
     .filter((c) => seleccion.includes(c.numero))
@@ -365,7 +376,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   return (
     <>
       <section className="pagina registro-cobro" aria-busy={enviando || cargandoCuotas}>
-        <header className="pagina-cabecera">
+        <header className={`pagina-cabecera${compacto ? ' pagina-cabecera--oculta' : ''}`}>
           <p className="modulo-eyebrow">OPERACIÓN DE CARTERA</p>
           <h1>{titulo}</h1>
           <p>{prestamo ? `${etiquetaPrestamo(prestamo)} · ${prestamo.sucursal ?? '—'}` : 'Seleccione el préstamo y las cuotas a registrar.'}</p>
@@ -390,11 +401,20 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
             {!inicial && (
               <label>
                 Préstamo a cobrar
+                {prestamos.length > 5 && (
+                  <input
+                    type="search"
+                    value={filtroPrestamo}
+                    onChange={(e) => setFiltroPrestamo(e.target.value)}
+                    placeholder="Buscar por nombre o documento…"
+                    aria-label="Buscar préstamo por nombre o documento"
+                  />
+                )}
                 <select value={prestamoId} onChange={cambiarPrestamo} required>
                   <option value="">— Seleccione un préstamo activo —</option>
-                  {prestamos.map((p) => (
+                  {prestamosVisibles.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {etiquetaPrestamo(p)} · Saldo {PEN.format(p.capitalInsoluto ?? p.principal)} · {p.sucursal ?? '—'}
+                      {etiquetaPrestamo(p)} · Capital {PEN.format(p.capitalInsoluto ?? p.principal)} · {p.sucursal ?? '—'}
                     </option>
                   ))}
                 </select>
@@ -403,10 +423,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
 
             {prestamo && (
               <>
-                <p className="cargando cobranza-saldo-prestamo">
-                  Capital insoluto: {PEN.format(prestamo.capitalInsoluto ?? prestamo.principal)} · Desembolsado el{' '}
-                  {fecha(prestamo.desembolsadoEn)} · Estado {prestamo.estado ?? '—'}
-                </p>
+                {(prestamo.capitalInsoluto ?? prestamo.principal) > 0 && (
+                  <p className="cargando cobranza-saldo-prestamo">
+                    Capital insoluto: {PEN.format(prestamo.capitalInsoluto ?? prestamo.principal)} · Desembolsado el{' '}
+                    {fecha(prestamo.desembolsadoEn)}
+                  </p>
+                )}
 
                 <div className="cobranza-cronograma">
                   <div className="cobranza-cronograma-cabecera">
@@ -454,14 +476,14 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                                 )}
                               </td>
                               <td>{cuota.numero}</td>
-                              <td>{cuota.vencimiento}</td>
+                              <td>{fechaCorta(cuota.vencimiento)}</td>
                               <td>{PEN.format(cuota.montoProgramado)}</td>
                               <td>{PEN.format(cuota.montoAbonado)}</td>
                               <td>{cuota.mora > 0 ? <span className="cobranza-mora">{PEN.format(cuota.mora)}</span> : '—'}</td>
                               <td><strong>{PEN.format(cuota.totalAdeudado)}</strong></td>
                               <td>
-                                <span className={`cobranza-estado-cuota cobranza-estado-cuota--${cuota.estado.toLowerCase()}`}>
-                                  {cuota.estado}
+                                <span className={`cartera-chip cartera-chip--${estadoCuota(cuota.estado).clave}`}>
+                                  {estadoCuota(cuota.estado).texto}
                                 </span>
                               </td>
                             </tr>
@@ -552,7 +574,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
                   ? 'Se abrirá la página de pago de Flow en otra pestaña con el QR: el cliente lo escanea con Yape, Plin o su banca móvil y confirma el pago. El pago se confirma solo cuando Flow lo notifica.'
                   : enLinea
                     ? 'Los datos se ingresan en el formulario seguro de la pasarela; al aprobarse el cargo el pago queda confirmado.'
-                    : 'Yape y transferencia quedan pendientes hasta que se verifique el abono en el banco; el saldo y el comprobante se generan al confirmar (RN-23).'}
+                    : 'Yape y transferencia quedan pendientes hasta que se verifique el abono en el banco; el saldo y el comprobante se generan al confirmar.'}
             </p>
             <dl className="datos cobranza-confirmacion-datos">
               <div><dt>Préstamo</dt><dd>{etiquetaPrestamo(prestamo)}</dd></div>
@@ -598,7 +620,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
           <div className="cobranza-confirmacion">
             <p className="aviso aviso-ok">
               {resultado.idempotente
-                ? 'Este cobro ya estaba registrado: no se duplicó (idempotencia).'
+                ? 'Este cobro ya estaba registrado: no se duplicó.'
                 : resultado.pago.estado === 'CONFIRMADO'
                   ? `Cobro de ${PEN.format(resultado.pago.monto)} registrado y confirmado.`
                   : `Cobro de ${PEN.format(resultado.pago.monto)} registrado: queda pendiente hasta verificar el abono en el banco.`}

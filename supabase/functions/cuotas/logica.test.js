@@ -1,7 +1,7 @@
 // Pruebas de las reglas puras de la lista de cuotas por cobrar.
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
-  rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
+  moraEnPausa, rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from './logica.js';
 
@@ -155,4 +155,25 @@ Deno.test('pagos en verificación agrupados por préstamo', () => {
   assertEquals(r.get('B'), { cantidad: 1, monto: 20, desde: '2026-12-16T10:00:00Z' });
   assertEquals(r.get('C'), undefined);
   assertEquals(resumirPendientes(undefined).size, 0);
+});
+
+Deno.test('mora en pausa: un pago con atraso este mes la detiene hasta fin de mes', () => {
+  const base = { vencimiento: '2026-12-05', hoy: '2026-12-14' };
+  assertEquals(moraEnPausa({ ...base, pagos: [{ fecha: '2026-12-10', total: 50 }] }), true);
+  assertEquals(moraEnPausa({ ...base, pagos: [{ fecha: '2026-12-14', total: 50 }] }), true);
+  // Sin pagos, o un pago de otro mes, no pausa.
+  assertEquals(moraEnPausa({ ...base, pagos: [] }), false);
+  assertEquals(moraEnPausa({ ...base, pagos: [{ fecha: '2026-11-20', total: 50 }] }), false);
+  // Un pago anterior al vencimiento (adelantado) no es «con atraso».
+  assertEquals(moraEnPausa({ ...base, pagos: [{ fecha: '2026-12-01', total: 50 }] }), false);
+  // Un pago de importe cero no pausa.
+  assertEquals(moraEnPausa({ ...base, pagos: [{ fecha: '2026-12-10', total: 0 }] }), false);
+  // La cuota aún no vencida no tiene mora que pausar.
+  assertEquals(moraEnPausa({ vencimiento: '2026-12-20', hoy: '2026-12-14', pagos: [{ fecha: '2026-12-10', total: 5 }] }), false);
+});
+
+Deno.test('mora en pausa: el mes siguiente se reanuda', () => {
+  const pagos = [{ fecha: '2026-11-25', total: 50 }];
+  assertEquals(moraEnPausa({ vencimiento: '2026-11-05', hoy: '2026-11-28', pagos }), true);
+  assertEquals(moraEnPausa({ vencimiento: '2026-11-05', hoy: '2026-12-02', pagos }), false);
 });
