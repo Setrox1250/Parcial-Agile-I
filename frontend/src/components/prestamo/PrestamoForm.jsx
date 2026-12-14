@@ -13,16 +13,18 @@ import { fechasDemo, hoyLima } from '../../utils/fechasPrestamo.js'
 import { soles } from '../../utils/dinero.js'
 import './prestamo.css'
 
-const PLAZO_DIAS = 30
+// Cuotas de 30 días cada una; el servidor valida el mismo rango.
+const MAX_CUOTAS = 12
+const OPCIONES_CUOTAS = Array.from({ length: MAX_CUOTAS }, (_, i) => i + 1)
 
 const PASOS = [
-  { titulo: 'Condiciones', descripcion: 'Monto y fecha (plazo fijo: 30 días)' },
+  { titulo: 'Condiciones', descripcion: 'Monto, número de cuotas y fecha' },
   { titulo: 'Cronograma', descripcion: 'Revisar y confirmar' },
 ]
 
 // Formulario de originación (HU-05 5.4) en dos pasos: condiciones y
 // confirmación del cronograma, con retorno al paso anterior y un único botón
-// de confirmación. Monto PEN, plazo fijo de 30 días (una sola cuota), fecha de originación y TEA 30 % fija.
+// de confirmación. Monto PEN, número de cuotas (cada una a 30 días), fecha de originación y TEA 30 % fija.
 // ADMIN elige sucursal (RN-30).
 export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const { usuario } = useAuth()
@@ -36,6 +38,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const [referencia, setReferencia] = useState('')
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
+  const [cuotas, setCuotas] = useState(1)
   const hoy = hoyLima()
   const casos = permiteFechaAnterior ? fechasDemo(hoy) : []
   const [fecha, setFecha] = useState(hoy)
@@ -130,7 +133,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     setCargandoPreview(true)
     const respuesta = await previewCronograma({
       monto: Number(monto),
-      plazoDias: PLAZO_DIAS,
+      cuotas,
       fechaOriginacion: fecha,
     })
     setCargandoPreview(false)
@@ -151,7 +154,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         prestatarioId,
         representanteId: representanteId || undefined,
         monto: Number(monto),
-        plazoDias: PLAZO_DIAS,
+        cuotas,
         fechaOriginacion: fecha,
         sucursalId: esAdmin ? sucursalId : undefined,
         metodo,
@@ -263,10 +266,28 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             hint="Principal > 0 sin mínimo comercial; máximo S/ 10000.00 (cupo global)."
           />
 
-          <div className="campo-fijo">
-            <span className="campo-fijo-etiqueta">Plazo</span>
-            <strong>30 días · una sola cuota</strong>
-            <small>El plazo es fijo: una sola cuota a 30 días.</small>
+          <div className="campo">
+            <label htmlFor="cuotas">Número de cuotas</label>
+            <select
+              id="cuotas"
+              value={cuotas}
+              onChange={(e) => {
+                setCuotas(Number(e.target.value))
+                invalidarPreview()
+              }}
+              disabled={bloqueado}
+            >
+              {OPCIONES_CUOTAS.map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? '1 cuota (a 30 días)' : `${n} cuotas (una cada 30 días · ${n * 30} días)`}
+                </option>
+              ))}
+            </select>
+            <small className="campo-mensaje">
+              {cuotas === 1
+                ? 'Se paga todo en una sola cuota a los 30 días.'
+                : `Cuotas constantes cada 30 días; el interés se calcula sobre el saldo (TEA 30 %).`}
+            </small>
           </div>
 
           <CampoTexto
@@ -280,8 +301,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             disabled={bloqueado}
             error={errores.fecha}
             hint={permiteFechaAnterior
-              ? 'Elige hoy o una fecha anterior. La cuota vence 30 días después.'
-              : 'Debe ser la fecha de hoy. La cuota vence 30 días después.'}
+              ? 'Elige hoy o una fecha anterior. La primera cuota vence 30 días después.'
+              : 'Debe ser la fecha de hoy. La primera cuota vence 30 días después.'}
           />
 
           {permiteFechaAnterior && (

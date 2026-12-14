@@ -78,7 +78,7 @@ function PrestamoFila({ prestamo, cliente, expandido, onAlternar, onCobrar }) {
         <td className="consulta-expandir" aria-hidden="true">{expandido ? '▾' : '▸'}</td>
         <td>{sucursal ?? '—'}</td>
         <td><strong>{soles(principal)}</strong></td>
-        <td>30 días</td>
+        <td>{cuotas.length > 1 ? `${cuotas.length} cuotas` : '30 días'}</td>
         <td>{(Number(tea) * 100).toFixed(2)} %</td>
         <td>{String(fechaOriginacion ?? '').slice(0, 10)}</td>
         <td>

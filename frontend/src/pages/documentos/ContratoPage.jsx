@@ -10,7 +10,7 @@ function fechaLarga(iso) {
   return new Date(Date.UTC(a, m - 1, d)).toLocaleDateString('es-PE', { dateStyle: 'long', timeZone: 'UTC' })
 }
 
-// Contrato de mutuo (préstamo de dinero) a 30 días en una sola cuota.
+// Contrato de mutuo (préstamo de dinero) en una o varias cuotas de 30 días.
 // Es un formato base para imprimir y firmar; debe ser revisado por asesoría
 // legal de la institución antes de su uso oficial.
 export default function ContratoPage() {
@@ -30,6 +30,8 @@ export default function ContratoPage() {
   const tea = `${(c.tea * 100).toFixed(2)} %`
   const mora = `${(c.tasaMoraDiaria * 100).toFixed(0)} %`
   const doc = empresa ? 'RUC' : 'DNI'
+  const unaCuota = (c.cuotas ?? c.cronograma.length) === 1
+  const cantidad = c.cuotas ?? c.cronograma.length
 
   return (
     <section className="pagina">
@@ -54,19 +56,38 @@ export default function ContratoPage() {
         <h2>Condiciones del préstamo</h2>
         <table><tbody>
           <tr><th>Monto del préstamo (capital)</th><td className="doc-importe">{soles(c.principal)}</td></tr>
-          <tr><th>Plazo</th><td>{c.plazoDias} días, en una sola cuota</td></tr>
+          <tr><th>Plazo</th><td>{unaCuota ? `${c.plazoDias} días, en una sola cuota` : `${c.plazoDias} días, en ${cantidad} cuotas de 30 días`}</td></tr>
           <tr><th>Tasa efectiva anual (TEA)</th><td>{tea}</td></tr>
-          <tr><th>Interés del plazo</th><td className="doc-importe">{soles(c.interes)}</td></tr>
+          <tr><th>{unaCuota ? 'Interés del plazo' : 'Interés total'}</th><td className="doc-importe">{soles(c.interes)}</td></tr>
           <tr><th>Total a pagar</th><td className="doc-importe"><strong>{soles(c.totalAPagar)}</strong></td></tr>
-          <tr><th>Fecha de vencimiento</th><td>{fechaLarga(c.vencimiento)}</td></tr>
+          <tr><th>{unaCuota ? 'Fecha de vencimiento' : 'Vencimiento de la última cuota'}</th><td>{fechaLarga(c.vencimiento)}</td></tr>
         </tbody></table>
+
+        {!unaCuota && (
+          <>
+            <h2>Cronograma de pagos</h2>
+            <table>
+              <thead><tr><th>Cuota</th><th>Vencimiento</th><th>Capital</th><th>Interés</th><th>Total</th></tr></thead>
+              <tbody>
+                {c.cronograma.map((f) => (
+                  <tr key={f.numero}>
+                    <td>{f.numero}</td><td>{fechaLarga(f.vencimiento)}</td>
+                    <td className="doc-importe">{soles(f.capital)}</td>
+                    <td className="doc-importe">{soles(f.interes)}</td>
+                    <td className="doc-importe">{soles(f.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
 
         <h2>Cláusulas</h2>
         <ol>
           <li><strong>Objeto.</strong> LA EMPRESA PRESTAMISTA entrega a EL PRESTATARIO la suma de {soles(c.principal)} en calidad de préstamo, que EL PRESTATARIO declara recibir a su entera satisfacción.</li>
-          <li><strong>Plazo y forma de pago.</strong> EL PRESTATARIO devolverá el capital más los intereses, ascendentes a {soles(c.totalAPagar)}, en una sola cuota a los {c.plazoDias} días, el {fechaLarga(c.vencimiento)}. Los pagos podrán efectuarse en efectivo, por Yape o por transferencia bancaria, y cada pago dará lugar a un comprobante.</li>
-          <li><strong>Intereses.</strong> El préstamo devenga una TEA de {tea}, aplicada al plazo pactado. Por ello el plazo máximo del préstamo es de {c.plazoDias} días y no admite prórroga automática.</li>
-          <li><strong>Mora.</strong> Vencido el plazo sin que se haya pagado la cuota, se aplicará una mora de {mora} diario, calculada cada día sobre el saldo vencido más la mora ya acumulada (mora compuesta, con capitalización diaria). Si EL PRESTATARIO realiza un abono parcial, se detiene el cobro de mora durante el resto de ese mes; al mes siguiente la mora se aplica nuevamente sobre el saldo y la mora que queden pendientes.</li>
+          <li><strong>Plazo y forma de pago.</strong> EL PRESTATARIO devolverá el capital más los intereses, ascendentes a {soles(c.totalAPagar)}, {unaCuota ? `en una sola cuota a los ${c.plazoDias} días, el ${fechaLarga(c.vencimiento)}` : `en ${cantidad} cuotas de 30 días según el cronograma de pagos, la última el ${fechaLarga(c.vencimiento)}`}. Los pagos podrán efectuarse en efectivo, por Yape o por transferencia bancaria, y cada pago dará lugar a un comprobante.</li>
+          <li><strong>Intereses.</strong> El préstamo devenga una TEA de {tea}, aplicada al plazo pactado. El plazo del préstamo es de {c.plazoDias} días y no admite prórroga automática.</li>
+          <li><strong>Mora.</strong> Vencida una cuota sin que se haya pagado, se aplicará una mora de {mora} diario, calculada cada día sobre el saldo vencido más la mora ya acumulada (mora compuesta, con capitalización diaria). Si EL PRESTATARIO realiza un abono parcial, se detiene el cobro de mora durante el resto de ese mes; al mes siguiente la mora se aplica nuevamente sobre el saldo y la mora que queden pendientes.</li>
           <li><strong>Imputación de pagos.</strong> Todo pago se aplicará primero a la mora, luego al capital y finalmente a los intereses.</li>
           <li><strong>Cobranza.</strong> En caso de incumplimiento, LA EMPRESA PRESTAMISTA podrá iniciar las acciones de cobranza extrajudicial y judicial que correspondan, siendo de cargo de EL PRESTATARIO los gastos que se generen.</li>
           <li><strong>Veracidad de datos.</strong> EL PRESTATARIO declara que sus datos de identificación y de contacto son verdaderos y autoriza su tratamiento para la evaluación, el seguimiento y la cobranza del préstamo, conforme a la Ley N.° 29733 de Protección de Datos Personales.</li>

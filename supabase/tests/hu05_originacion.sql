@@ -141,7 +141,7 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- S2 (CP-08, lineamiento 12/2026): solo plazo de 30 días (1 cuota); 0, 2, 60 y 61 rechazados
+-- S2 (CP-08): el préstamo se paga en 1 a 12 cuotas de 30 días; 0, 13 y 61 rechazados
 -- ---------------------------------------------------------------------------
 DO $$
 DECLARE v_p uuid; v JSONB;
@@ -153,6 +153,11 @@ BEGIN
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
         'S2 (CP-08): plazo 0 -> PLAZO_INVALIDO');
 
+    v := public.originar_prestamo(v_p, 500, 13, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+        CURRENT_DATE, NULL, 'hu05-s2-plazo-13', pg_temp.cronograma(500, 13, CURRENT_DATE));
+    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
+        'S2 (CP-08): plazo 13 -> PLAZO_INVALIDO');
+
     v := public.originar_prestamo(v_p, 500, 61, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
         CURRENT_DATE, NULL, 'hu05-s2-plazo-61', pg_temp.cronograma(500, 61, CURRENT_DATE));
     PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
@@ -162,16 +167,37 @@ BEGIN
         CURRENT_DATE, NULL, 'hu05-s2-plazo-1', pg_temp.cronograma(500, 1, CURRENT_DATE));
     PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2 (CP-08): plazo 1 aceptado');
 
-    -- Lineamiento 12/2026: el préstamo es a 30 días (plazo_meses = 1, una cuota).
-    v := public.originar_prestamo(v_p, 800, 2, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
-        CURRENT_DATE, NULL, 'hu05-s2-plazo-2', pg_temp.cronograma(800, 2, CURRENT_DATE));
-    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
-        'S2: plazo 2 -> PLAZO_INVALIDO (solo 30 días)');
+    -- Varias cuotas: se aceptan y quedan guardadas, una fila por cuota.
+    v := public.originar_prestamo(v_p, 800, 3, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+        CURRENT_DATE, NULL, 'hu05-s2-plazo-3', pg_temp.cronograma(800, 3, CURRENT_DATE));
+    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: plazo 3 (tres cuotas) aceptado');
+    PERFORM pg_temp.assert(
+        (SELECT count(*) FROM public.cuotas WHERE prestamo_id = (v->>'prestamo_id')::uuid) = 3
+        AND (SELECT plazo_meses FROM public.prestamos WHERE id = (v->>'prestamo_id')::uuid) = 3,
+        'S2: el préstamo de 3 cuotas guarda plazo_meses = 3 y 3 filas de cuotas');
 
-    v := public.originar_prestamo(v_p, 800, 60, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
-        CURRENT_DATE, NULL, 'hu05-s2-plazo-60', pg_temp.cronograma(800, 60, CURRENT_DATE));
-    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'PLAZO_INVALIDO',
-        'S2: plazo 60 -> PLAZO_INVALIDO (solo 30 días)');
+    v := public.originar_prestamo(v_p, 900, 12, (SELECT id FROM public.sucursales WHERE codigo='TRU'),
+        CURRENT_DATE, NULL, 'hu05-s2-plazo-12', pg_temp.cronograma(900, 12, CURRENT_DATE));
+    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: plazo 12 (máximo) aceptado');
+
+    -- Editar un préstamo pendiente a 2 cuotas: la cuota k vence a originación + 30·k días.
+    v := public.editar_prestamo_pendiente(
+        (SELECT id FROM public.prestamos WHERE idempotency_key = 'hu05-s2-plazo-3'), 800, 2,
+        jsonb_build_array(
+            jsonb_build_object('numero', 1, 'vencimiento', to_char(CURRENT_DATE + 30, 'YYYY-MM-DD'),
+                'capital', 400, 'interes', 17.68, 'total', 417.68),
+            jsonb_build_object('numero', 2, 'vencimiento', to_char(CURRENT_DATE + 60, 'YYYY-MM-DD'),
+                'capital', 400, 'interes', 8.84, 'total', 408.84)));
+    PERFORM pg_temp.assert((v->>'ok')::boolean, 'S2: editar a 2 cuotas con vencimientos a 30 y 60 días');
+    v := public.editar_prestamo_pendiente(
+        (SELECT id FROM public.prestamos WHERE idempotency_key = 'hu05-s2-plazo-3'), 800, 2,
+        jsonb_build_array(
+            jsonb_build_object('numero', 1, 'vencimiento', to_char(CURRENT_DATE + 30, 'YYYY-MM-DD'),
+                'capital', 400, 'interes', 17.68, 'total', 417.68),
+            jsonb_build_object('numero', 2, 'vencimiento', to_char(CURRENT_DATE + 59, 'YYYY-MM-DD'),
+                'capital', 400, 'interes', 8.84, 'total', 408.84)));
+    PERFORM pg_temp.assert(NOT (v->>'ok')::boolean AND v->>'motivo' = 'CRONOGRAMA_INVALIDO',
+        'S2: editar con una cuota que no vence a 30·k días -> CRONOGRAMA_INVALIDO');
 END $$;
 
 -- ---------------------------------------------------------------------------

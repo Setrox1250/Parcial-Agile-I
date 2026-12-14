@@ -1,4 +1,5 @@
 import { parseConfirmacion } from '../desembolso/validar.js';
+import { MAX_CUOTAS } from '../_shared/cronograma.js';
 
 // HU-05: validación del cuerpo de originación/preview de préstamos (CA-13).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,31 +35,34 @@ export function parseMonto(valor) {
   return { monto, error: null };
 }
 
-// Plazo único de 30 días (lineamiento 12/2026): una sola cuota. Se guarda como
-// plazo_meses = 1. Reemplaza el rango 1..60 meses de RN-07/CP-08.
+// El préstamo se paga en 1 a MAX_CUOTAS cuotas de 30 días cada una. El número de
+// cuotas se guarda en plazo_meses. Sin dato, es una sola cuota (30 días).
 export const PLAZO_DIAS = 30;
-const MENSAJE_PLAZO = 'El préstamo es a 30 días (una sola cuota); no se admiten otros plazos.';
+export { MAX_CUOTAS };
+const MENSAJE_PLAZO = `El préstamo se paga en 1 a ${MAX_CUOTAS} cuotas de 30 días.`;
 
 export function parsePlazo(valor) {
   if (valor === undefined || valor === null || valor === '') {
     return { plazo: 1, error: null };
   }
   const plazo = typeof valor === 'number' ? valor : Number(valor);
-  if (plazo !== 1) {
+  if (!Number.isInteger(plazo) || plazo < 1 || plazo > MAX_CUOTAS) {
     return { plazo: null, error: MENSAJE_PLAZO };
   }
-  return { plazo: 1, error: null };
+  return { plazo, error: null };
 }
 
-// Lee el plazo del cuerpo: acepta `plazoDias` (=30) y/o `plazoMeses` (=1, legado
-// del cliente anterior). Si falta, el plazo es 30 días.
+// Lee la cantidad de cuotas del cuerpo: `cuotas` (o `plazoMeses`, nombre anterior).
+// Si llega `plazoDias` (cliente anterior) debe ser coherente: 30 días por cuota.
 export function parsePlazoCuerpo(cuerpo) {
+  const hayCuotas = [cuerpo.cuotas, cuerpo.plazoMeses].some((v) => v !== undefined && v !== null && v !== '');
+  const resultado = parsePlazo(cuerpo.cuotas ?? cuerpo.plazoMeses);
+  if (resultado.error) return resultado;
   if (cuerpo.plazoDias !== undefined && cuerpo.plazoDias !== null && cuerpo.plazoDias !== '') {
-    if (Number(cuerpo.plazoDias) !== PLAZO_DIAS) {
-      return { plazo: null, error: MENSAJE_PLAZO };
-    }
+    const esperado = hayCuotas ? PLAZO_DIAS * resultado.plazo : PLAZO_DIAS;
+    if (Number(cuerpo.plazoDias) !== esperado) return { plazo: null, error: MENSAJE_PLAZO };
   }
-  return parsePlazo(cuerpo.plazoMeses);
+  return resultado;
 }
 
 // Fecha de originación en Lima. La fecha histórica solo se admite en modo demo.

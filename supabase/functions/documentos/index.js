@@ -177,7 +177,11 @@ async function contrato(admin, perfil, prestamoId) {
       }
     : null;
 
-  const fila = cronograma[0];
+  // Totales de todo el cronograma (una o varias cuotas).
+  const centavos = (valor) => Math.round(valor * 100);
+  const interesTotal = cronograma.reduce((suma, c) => suma + centavos(c.interes), 0) / 100;
+  const totalAPagar = cronograma.reduce((suma, c) => suma + centavos(c.total), 0) / 100;
+  const ultima = cronograma[cronograma.length - 1];
   return json({
     contrato: {
       prestamoId: p.id,
@@ -188,10 +192,11 @@ async function contrato(admin, perfil, prestamoId) {
       prestatario: identidad(p.prestatarios),
       representante,
       principal: Number(p.principal),
-      interes: fila.interes,
-      totalAPagar: fila.total,
-      vencimiento: fila.vencimiento,
-      plazoDias: PLAZO_DIAS,
+      interes: interesTotal,
+      totalAPagar,
+      vencimiento: ultima.vencimiento,
+      cuotas: cronograma.length,
+      plazoDias: PLAZO_DIAS * cronograma.length,
       tea: Number(p.tea ?? TEA),
       tasaMoraDiaria: TASA_MORA_DIARIA,
       cronograma,
