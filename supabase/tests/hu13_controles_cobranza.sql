@@ -143,7 +143,7 @@ BEGIN
     END;
 END $$;
 
--- R2: separación entre quien registra y quien confirma.
+-- R2 (retirada dic-2026): quien registra una transferencia también puede confirmarla.
 DO $$
 DECLARE v_pl uuid; v jsonb; v_pago uuid; v_cajero uuid; v_otro uuid;
 BEGIN
@@ -153,24 +153,22 @@ BEGIN
 
     v := public.registrar_pago(v_pl, 50, 'TRANSFERENCIA', 'HU13-R2-A', v_cajero, NULL);
     v_pago := (v->>'pago_id')::uuid;
-    v := public.verificar_pago(v_pago, 'CONFIRMAR', v_cajero);
-    PERFORM pg_temp.assert(
-        NOT (v->>'ok')::boolean AND v->>'motivo' = 'VERIFICADOR_ES_REGISTRADOR',
-        'R2: quien registró no puede confirmar');
-    v := public.verificar_pago(v_pago, 'CONFIRMAR', NULL);
-    PERFORM pg_temp.assert(v->>'motivo' = 'VERIFICADOR_ES_REGISTRADOR',
-        'R2: tampoco se confirma sin identificar a quien verifica');
     PERFORM pg_temp.assert(
         (SELECT estado FROM public.pagos WHERE id = v_pago) = 'PENDIENTE_VERIFICACION',
-        'R2: el abono sigue pendiente');
-    v := public.verificar_pago(v_pago, 'CONFIRMAR', v_otro);
+        'R2: la transferencia queda pendiente al registrarla');
+    v := public.verificar_pago(v_pago, 'CONFIRMAR', v_cajero);
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'CONFIRMADO',
-        'R2: otro usuario sí confirma');
+        'R2: quien registró también puede confirmar');
 
     v := public.registrar_pago(v_pl, 50, 'TRANSFERENCIA', 'HU13-R2-B', v_cajero, NULL);
+    v := public.verificar_pago((v->>'pago_id')::uuid, 'CONFIRMAR', v_otro);
+    PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'CONFIRMADO',
+        'R2: otro usuario también confirma');
+
+    v := public.registrar_pago(v_pl, 50, 'TRANSFERENCIA', 'HU13-R2-C', v_cajero, NULL);
     v := public.verificar_pago((v->>'pago_id')::uuid, 'RECHAZAR', v_cajero);
     PERFORM pg_temp.assert((v->>'ok')::boolean AND v->>'estado' = 'RECHAZADO',
-        'R2: quien registró sí puede rechazar su propio error (no mueve saldo)');
+        'R2: quien registró puede rechazar su propio error');
 END $$;
 
 -- S1: los totales por cuota no se leen sin pasar por las funciones.

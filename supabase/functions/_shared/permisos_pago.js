@@ -17,10 +17,11 @@ export function puedeVerPago(perfil, { sucursalPrestamo, sucursalRegistrante = n
   return mismaSucursal(perfil, sucursalPrestamo) || mismaSucursal(perfil, sucursalRegistrante);
 }
 
-// Confirmar o rechazar una transferencia: ADMIN o alguien de la sucursal del
-// préstamo o de la del registrante, nunca quien la registró.
+// Confirmar o rechazar una transferencia: ADMIN, o alguien de la sucursal del
+// préstamo o de la del registrante. Desde dic-2026 también puede quien la registró
+// (ya no rige la separación de funciones R2).
 export function puedeVerificarPago(perfil, { sucursalPrestamo, sucursalRegistrante, registra }) {
-  if (registra && perfil.auth_user_id === registra) return false;
+  if (registra && perfil.auth_user_id === registra) return true;
   if (perfil.rol === "ADMIN") return true;
   return mismaSucursal(perfil, sucursalPrestamo) || mismaSucursal(perfil, sucursalRegistrante);
 }
