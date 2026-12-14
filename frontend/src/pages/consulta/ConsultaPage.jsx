@@ -470,7 +470,7 @@ export default function ConsultaPage() {
                   <section className="ficha-seccion">
                     <h3>Préstamos registrados ({prestamos.length})</h3>
                     <p className="ficha-seccion-nota">
-                      El cupo anterior considera todas las sedes. El historial operativo puede estar limitado a su sucursal. Expande un préstamo para ver sus cuotas y registrar un cobro.
+                      El historial reúne los préstamos del cliente en todas las sedes. Expande un préstamo para ver sus cuotas y registrar un cobro.
                     </p>
                     {prestamos.length === 0 ? (
                       <p className="consulta-vacio">Sin préstamos registrados.</p>
