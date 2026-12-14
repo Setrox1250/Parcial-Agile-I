@@ -21,9 +21,10 @@ const NOMBRE_MEDIO = {
   YAPE: 'Yape (número de operación)',
   TRANSFERENCIA: 'Transferencia CCI',
 }
-// Con las pasarelas en línea solo se ofrece Yape (celular + código de aprobación de la app);
-// la tarjeta no forma parte de los medios del requisito 4.
-const NOMBRE_METODO = { YAPE: 'Yape' }
+// Pasarelas en línea: Yape (celular + código de aprobación de la app) y tarjeta.
+const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape' }
+// Yape va primero entre los medios en línea.
+const ORDEN_METODO = { YAPE: 0, TARJETA: 1 }
 
 // Datos visibles del negocio académico y de la cuenta que recibe transferencias.
 const EMPRESA = import.meta.env.VITE_NOMBRE_EMPRESA || 'Empresa de préstamos'
@@ -98,13 +99,13 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   useEffect(() => {
     configuracionPasarela().then((r) => {
       if (!r.ok) return
-      setOpcionesEnLinea((r.data.proveedores ?? []).flatMap((p) => p.metodos.filter((metodo) => metodo === 'YAPE').map((metodo) => ({
+      setOpcionesEnLinea((r.data.proveedores ?? []).flatMap((p) => p.metodos.map((metodo) => ({
         valor: `${p.id}:${metodo}`,
         proveedor: p.id,
         metodo,
         publicKey: p.publicKey,
         etiqueta: `${NOMBRE_METODO[metodo] ?? metodo} (${p.nombre})`,
-      }))))
+      }))).sort((a, b) => (ORDEN_METODO[a.metodo] ?? 9) - (ORDEN_METODO[b.metodo] ?? 9)))
       setFlowConfig(r.data.flow ?? null)
     })
   }, [])
