@@ -3,8 +3,9 @@
 //   GET /cuotas                    -> { hoy, filas, truncado? }: cuotas con deuda pendiente
 //                                     (saldo + mora) de préstamos ACTIVOS no judiciales,
 //                                     con vencimiento <= mayor entre fin de mes y fin de semana.
-//   GET /cuotas?todas=1            -> igual que el listado, pero con las cuotas de todas las sucursales
-//                                     (para quien no es ADMIN); las de otra sede traen otraSucursal: true.
+//   GET /cuotas?todas=1            -> «ver más»: el listado con las cuotas de todas las sucursales (para quien
+//                                     no es ADMIN) y de los préstamos judiciales. Cada fila trae etiquetas
+//                                     (OTRA_SUCURSAL, JUDICIAL).
 //                                     Se pueden cobrar desde cualquier sede (RN-30).
 //   GET /cuotas?q=<texto>          -> { hoy, filas, truncado? }: cuotas de los clientes que coinciden
 //                                     (DNI, RUC o nombre) en cualquier sucursal y estado de préstamo,
@@ -27,7 +28,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  moraEnPausa, totalPagado, esOtraSucursal, limiteListado, rangoMes, esCuotaListable, compararCuotas,
+  moraEnPausa, totalPagado, esOtraSucursal, esVisibleJudicial, limiteListado, rangoMes, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
@@ -186,7 +187,8 @@ async function listar(admin, perfil, hoy, todas = false) {
       ]);
 
       for (const c of pagina) {
-        if (judiciales.has(c.prestamo_id)) continue;
+        const judicial = judiciales.has(c.prestamo_id);
+        if (!esVisibleJudicial({ judicial, todas })) continue;
         const m = montos(c, detalles.get(c.id));
         if (!esCuotaListable({ vencimiento: c.vencimiento, totalAdeudado: m.totalAdeudado, hoy })) continue;
         if (filas.length >= TOPE_FILAS) { truncado = true; break; }
@@ -197,7 +199,11 @@ async function listar(admin, perfil, hoy, todas = false) {
           ...contexto(c, m, detalles.get(c.id), hoy),
           prestatario: ficha(c.prestamos?.prestatarios),
           sucursal: c.prestamos?.sucursales?.nombre ?? null,
-          otraSucursal: esOtraSucursal({ rol: perfil.rol, sucursalPerfil: perfil.sucursal_id, sucursalCuota: c.prestamos?.sucursal_id }),
+          etiquetas: etiquetasCuota({
+            judicial,
+            otraSucursal: esOtraSucursal({ rol: perfil.rol, sucursalPerfil: perfil.sucursal_id, sucursalCuota: c.prestamos?.sucursal_id }),
+            totalAdeudado: m.totalAdeudado,
+          }),
           vencimiento: c.vencimiento,
           saldo: m.saldo,
           mora: m.mora,

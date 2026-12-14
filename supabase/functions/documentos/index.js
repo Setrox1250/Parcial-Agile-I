@@ -17,7 +17,7 @@
 // transferencia al verificarlos).
 import { handleCors } from "../_shared/cors.js";
 import { json, errorResponse } from "../_shared/response.js";
-import { requireAuth, requireRole, assertSucursalPropia } from "../_shared/auth.js";
+import { requireAuth, requireRole } from "../_shared/auth.js";
 import { puedeVerPago, sucursalDelRegistrante } from "../_shared/permisos_pago.js";
 import { createAdminClient } from "../_shared/supabase.js";
 import { generarCronograma, TEA, TASA_MORA_DIARIA, PLAZO_DIAS } from "../_shared/cronograma.js";
@@ -139,8 +139,7 @@ async function contrato(admin, perfil, prestamoId) {
     .maybeSingle();
   if (error) return errorResponse("No se pudo leer el préstamo", 500, "INTERNAL_ERROR");
   if (!p) return errorResponse("Préstamo no encontrado", 404, "PRESTAMO_INEXISTENTE");
-  const errorSucursal = assertSucursalPropia(perfil, p.sucursal_id);
-  if (errorSucursal) return errorSucursal;
+  // El contrato se puede ver desde cualquier sucursal: el historial del cliente incluye todas las sedes.
   if (!["PENDIENTE_DESEMBOLSO", "ACTIVO", "PAGADO"].includes(p.estado)) {
     return errorResponse("El préstamo no admite contrato en su estado actual", 409, "ESTADO_NO_VALIDO", { estado: p.estado });
   }

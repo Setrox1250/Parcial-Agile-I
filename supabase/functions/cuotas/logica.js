@@ -124,6 +124,12 @@ export function armarFondo(sucursal, fondo, sucursalPropiaId) {
   };
 }
 
+// Los préstamos judiciales (expediente extrajudicial abierto) no se ven en el listado
+// inicial; sí al pulsar «ver más» (todas) y en la búsqueda por cliente.
+export function esVisibleJudicial({ judicial, todas }) {
+  return !judicial || todas === true;
+}
+
 // La cuota es de una sucursal distinta a la de quien consulta (el ADMIN ve todas como propias).
 export function esOtraSucursal({ rol, sucursalPerfil, sucursalCuota }) {
   return rol !== "ADMIN" && sucursalCuota !== sucursalPerfil;

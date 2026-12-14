@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import Tarjeta from '../../components/ui/Tarjeta.jsx'
+import HistorialPrestamosModal from './HistorialPrestamosModal.jsx'
 import Alerta from '../../components/ui/Alerta.jsx'
 import Boton from '../../components/ui/Boton.jsx'
 import Spinner from '../../components/ui/Spinner.jsx'
@@ -241,6 +242,7 @@ export default function ConsultaPage() {
   const [seleccion, setSeleccion] = useState(null)
   const [cargandoHistorial, setCargandoHistorial] = useState(false)
   const [pestana, setPestana] = useState('prestamos')
+  const [verHistorial, setVerHistorial] = useState(false)
   const [expandido, setExpandido] = useState(null)
   const [revisionDni, setRevisionDni] = useState(0)
   const solicitud = useRef(0)
@@ -286,6 +288,7 @@ export default function ConsultaPage() {
     setCargandoHistorial(false)
     setErrorDetalle(null)
     setExpandido(null)
+    setVerHistorial(false)
   }
 
   async function actualizarHistorial() {
@@ -373,8 +376,21 @@ export default function ConsultaPage() {
         <section className="consulta-expediente-pagina" aria-busy={cargandoHistorial}>
           <header className="pagina-cabecera consulta-expediente-cabecera">
             <div><p className="modulo-eyebrow">{seleccion.modo === 'pagos' ? 'EXPEDIENTE 360' : 'ORIGINACIÓN'}</p><h1>{nombreCompleto(seleccion.prestatario)}</h1><p>{documentoDe(seleccion.prestatario)}</p></div>
-            <Boton type="button" variante="secundario" onClick={cerrarDetalle}>Volver al directorio</Boton>
+            <div className="consulta-expediente-acciones">
+              {seleccion.modo === 'pagos' && historial && (
+                <Boton type="button" onClick={() => setVerHistorial(true)}>Ver historial de préstamos</Boton>
+              )}
+              <Boton type="button" variante="secundario" onClick={cerrarDetalle}>Volver al directorio</Boton>
+            </div>
           </header>
+          {verHistorial && historial && (
+            <HistorialPrestamosModal
+              prestamos={prestamos}
+              nombre={nombreCompleto(seleccion.prestatario)}
+              onVerContrato={(id) => navegar(`/contratos/${id}`)}
+              onCerrar={() => setVerHistorial(false)}
+            />
+          )}
           <Tarjeta>
           {errorDetalle && <Alerta tipo="error">{errorDetalle.message}</Alerta>}
           {cargandoHistorial && <p className="consulta-cargando"><Spinner /> Cargando datos del cliente...</p>}
@@ -454,7 +470,7 @@ export default function ConsultaPage() {
                   <section className="ficha-seccion">
                     <h3>Préstamos registrados ({prestamos.length})</h3>
                     <p className="ficha-seccion-nota">
-                      El cupo anterior considera todas las sedes. El historial operativo puede estar limitado a su sucursal. Expande un préstamo para ver sus cuotas y registrar un cobro.
+                      El historial reúne los préstamos del cliente en todas las sedes. Expande un préstamo para ver sus cuotas y registrar un cobro.
                     </p>
                     {prestamos.length === 0 ? (
                       <p className="consulta-vacio">Sin préstamos registrados.</p>

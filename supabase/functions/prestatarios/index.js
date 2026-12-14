@@ -271,7 +271,9 @@ Deno.serve(async (req) => {
     return errorResponse("No se pudo consolidar el historial", 500, "INTERNAL_ERROR");
   }
 
-  let consultaPrestamos = admin
+  // El historial es del cliente: todos sus préstamos, de cualquier sucursal (RN-30 ajustada:
+  // un préstamo de otra sede se consulta y se cobra desde cualquiera).
+  const consultaPrestamos = admin
     .from("prestamos")
     .select(
       "id, sucursal_id, principal, plazo_meses, tea, estado, fecha_originacion, creado_en, desembolsado_en, representante_evidencia, sucursales(nombre)",
@@ -279,7 +281,6 @@ Deno.serve(async (req) => {
     .eq("prestatario_id", prestatarioId)
     .order("creado_en", { ascending: false })
     .limit(100);
-  if (perfil.rol !== "ADMIN") consultaPrestamos = consultaPrestamos.eq("sucursal_id", perfil.sucursal_id);
   const { data: prestamos, error: errorPrestamos } = await consultaPrestamos;
   if (errorPrestamos) {
     return errorResponse("No se pudieron leer los préstamos", 500, "INTERNAL_ERROR");
