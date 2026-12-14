@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoMes, limiteListado, semaforoCuota, esCuotaListable, compararCuotas,
-  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo,
+  etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from './logica.js';
 
 // Miércoles 2026-12-16: semana lun 14-dic … dom 20-dic.
@@ -143,4 +143,16 @@ Deno.test('armarFondo: convierte a número y marca la sucursal propia', () => {
   });
   assertEquals(armarFondo(suc, fondo, 's2').propia, false);
   assertEquals(armarFondo(suc, null, 's1'), null);
+});
+
+Deno.test('pagos en verificación agrupados por préstamo', () => {
+  const r = resumirPendientes([
+    { prestamo_id: 'A', monto: '100.10', registrado_en: '2026-12-16T15:00:00Z' },
+    { prestamo_id: 'A', monto: 50, registrado_en: '2026-12-15T09:00:00Z' },
+    { prestamo_id: 'B', monto: 20, registrado_en: '2026-12-16T10:00:00Z' },
+  ]);
+  assertEquals(r.get('A'), { cantidad: 2, monto: 150.1, desde: '2026-12-15T09:00:00Z' });
+  assertEquals(r.get('B'), { cantidad: 1, monto: 20, desde: '2026-12-16T10:00:00Z' });
+  assertEquals(r.get('C'), undefined);
+  assertEquals(resumirPendientes(undefined).size, 0);
 });

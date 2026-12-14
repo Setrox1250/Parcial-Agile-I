@@ -13,6 +13,7 @@ import PagoEnLinea from './PagoEnLinea.jsx'
 import { buscarPrestatario, obtenerHistorial } from '../../services/consulta.js'
 import { normalizarCuotas } from '../../utils/cobranza.js'
 import { correoValido } from '../../utils/correo.js'
+import { EMPRESA, RECEPTOR } from '../../utils/receptor.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
@@ -27,13 +28,6 @@ const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape' }
 // Yape va primero entre los medios en línea.
 const ORDEN_METODO = { YAPE: 0, TARJETA: 1 }
 
-// Datos visibles del negocio académico y de la cuenta que recibe transferencias.
-const EMPRESA = import.meta.env.VITE_NOMBRE_EMPRESA || 'Empresa de préstamos'
-const RECEPTOR = {
-  titular: import.meta.env.VITE_TITULAR_RECEPTOR || '',
-  banco: import.meta.env.VITE_BANCO_RECEPTOR || '',
-  cci: import.meta.env.VITE_CCI_RECEPTOR || '',
-}
 const MINIMO_FLOW = 2
 const ESPERA_FLOW_MS = 4000
 

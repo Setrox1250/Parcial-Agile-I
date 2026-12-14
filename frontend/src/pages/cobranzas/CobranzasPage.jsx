@@ -7,8 +7,9 @@ import Dialogo from '../../components/ui/Dialogo.jsx'
 import Modal from '../../components/ui/Modal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
-import { normalizarPrestamo } from '../../utils/cobranza.js'
+import { antiguedadPago, normalizarPrestamo } from '../../utils/cobranza.js'
 import { nombreMedio } from '../../utils/medios.js'
+import { RECEPTOR } from '../../utils/receptor.js'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
 
@@ -48,7 +49,8 @@ export default function CobranzasPage({ registro = false }) {
       setError(respuesta.error.message)
     } else {
       setPrestamos(respuesta.data.prestamos.map(normalizarPrestamo))
-      setPendientes(respuesta.data.pendientes)
+      // Los que más llevan esperando, primero.
+      setPendientes([...respuesta.data.pendientes].sort((a, b) => String(a.registradoEn).localeCompare(String(b.registradoEn))))
       setRecientes(respuesta.data.recientes)
     }
     setCargando(false)
@@ -64,7 +66,7 @@ export default function CobranzasPage({ registro = false }) {
       tipo: 'confirmacion',
       titulo: confirma ? 'Confirmar abono' : 'Rechazar abono',
       mensaje: confirma
-        ? `Se confirmará el abono de ${PEN.format(pago.monto)} y el saldo del préstamo se actualizará.`
+        ? `Confirma solo si el abono de ${PEN.format(pago.monto)}${pago.referencia ? ` (operación ${pago.referencia})` : ''} ya aparece acreditado en ${RECEPTOR.cci ? `la cuenta CCI ${RECEPTOR.cci}${RECEPTOR.banco ? ` de ${RECEPTOR.banco}` : ''}` : 'la cuenta que recibe las transferencias'}, revisada en la banca. Al confirmar, el saldo del préstamo se actualiza y se emite el comprobante.`
         : `Se rechazará el abono de ${PEN.format(pago.monto)}; el pago no reducirá saldo.`,
       textoAceptar: confirma ? 'Confirmar abono' : 'Rechazar',
       textoCancelar: 'Cancelar',
@@ -156,9 +158,9 @@ export default function CobranzasPage({ registro = false }) {
         <div>
           <h2>Registrar cobro</h2>
           <p className="cargando">
-            Efectivo y pagos en línea se confirman al registrarlos; Yape con QR (Flow) se confirma cuando Flow
-            notifica el pago; Yape con número de operación se confirma al validar el voucher y la transferencia CCI queda
-            pendiente hasta que otro usuario verifique el abono (RN-23). Cada pago confirmado genera su comprobante.
+            Efectivo y Yape por Mercado Pago se confirman al registrarlos; la transferencia CCI queda en verificación
+            hasta que se valide el voucher o otro usuario confirme el abono contra el banco (RN-23). Mientras tanto
+            no baja la deuda. Cada pago confirmado genera su comprobante.
           </p>
         </div>
         <button
@@ -180,12 +182,20 @@ export default function CobranzasPage({ registro = false }) {
         ) : (
           <TablaDatos
             filas={pendientes}
-            columnas={['Registrado', 'Prestatario', 'Monto', 'Referencia', 'Acciones']}
+            columnas={['Registrado', 'Espera', 'Prestatario', 'Monto', 'Referencia', 'Acciones']}
             clave={(p) => p.id}
             buscarEn={(p) => `${p.prestatario?.nombre ?? ''} ${p.referencia ?? ''} ${p.monto}`}
             renderFila={(p) => (
                 <tr key={p.id}>
                   <td>{fecha(p.registradoEn)}</td>
+                  <td>
+                    {(() => {
+                      const espera = antiguedadPago(p.registradoEn)
+                      return espera.urgente
+                        ? <span className="etiqueta etiqueta--alerta" title="Lleva más de 24 h sin verificar: el cliente ya transfirió y su deuda no baja.">{espera.texto} · revisar</span>
+                        : espera.texto
+                    })()}
+                  </td>
                   <td>{p.prestatario?.nombre ?? '—'}</td>
                   <td>{PEN.format(p.monto)}</td>
                   <td>{p.medio === 'YAPE' ? 'Yape · ' : ''}{p.referencia ?? '—'}</td>

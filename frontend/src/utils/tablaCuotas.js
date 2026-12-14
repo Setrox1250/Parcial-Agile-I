@@ -94,3 +94,13 @@ export function crearSecuencia() {
     esVigente: (n) => n === ultimo && n > 0,
   }
 }
+
+// «En verificación · S/ 150.00»: pagos por transferencia o Yape que aún no se confirman
+// y por eso no bajan la deuda de la fila. null si no hay ninguno.
+export function textoVerificacion(verificacion) {
+  if (!verificacion || !(verificacion.cantidad > 0)) return null
+  const monto = `S/ ${Number(verificacion.monto).toFixed(2)}`
+  return verificacion.cantidad > 1
+    ? `En verificación · ${verificacion.cantidad} pagos · ${monto}`
+    : `En verificación · ${monto}`
+}

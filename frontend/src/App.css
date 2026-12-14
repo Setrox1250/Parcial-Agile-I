@@ -85,6 +85,7 @@
 }
 .sesion { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: .88rem; }
 .sesion strong { font-weight: 650; }
+.etiqueta--alerta { display: inline-block; padding: 2px 8px; border-radius: 999px; color: #8a2c00; background: #fde8dc; font-size: .75rem; font-weight: 700; }
 .sesion .etiqueta { padding: 4px 9px; border-radius: 999px; color: #08717b; background: #e5f4f3; font-size: .7rem; font-weight: 750; letter-spacing: .035em; }
 .sesion .sucursal { color: var(--text); font-size: .8rem; }
 
