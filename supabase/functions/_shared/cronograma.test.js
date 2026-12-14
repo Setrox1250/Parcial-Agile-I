@@ -1,9 +1,10 @@
-// HU-05 5.7 + lineamiento 12/2026: pruebas unitarias del motor de cronograma
-// (préstamo a 30 días, una sola cuota, TEA fija 30 %).
+// HU-05 5.7: pruebas unitarias del motor de cronograma (1 a 60 cuotas de 30 días, TEA fija 30 %).
 import { assertEquals, assertThrows } from 'jsr:@std/assert@1';
 import {
   TEA,
   PLAZO_DIAS,
+  MAX_CUOTAS,
+  vencimientoCuota,
   tasaPeriodo,
   vencimiento30Dias,
   generarCronograma,
@@ -52,10 +53,44 @@ Deno.test('CP-10: cronograma reproducible (misma entrada, misma salida)', () => 
   );
 });
 
-Deno.test('solo se acepta el plazo de 30 días (plazo_meses = 1)', () => {
-  for (const plazo of [0, 2, 3, 12, 24, 60, 61, -1, 1.5, '1', null, undefined]) {
-    assertThrows(() => generarCronograma(1000, plazo, '2026-03-15'), Error, 'PLAZO_INVALIDO');
+Deno.test('el número de cuotas va de 1 a 60 y debe ser entero', () => {
+  assertEquals(MAX_CUOTAS, 60);
+  for (const n of [1, 2, 12, 60]) assertEquals(generarCronograma(1000, n, '2026-03-15').length, n);
+  for (const n of [0, 61, 100, -1, 1.5, '1', null, undefined]) {
+    assertThrows(() => generarCronograma(1000, n, '2026-03-15'), Error, 'PLAZO_INVALIDO');
   }
+});
+
+Deno.test('cada cuota vence 30 días después de la anterior', () => {
+  const cuotas = generarCronograma(1000, 4, '2026-03-15');
+  assertEquals(cuotas.map((c) => c.vencimiento), ['2026-04-14', '2026-05-14', '2026-06-13', '2026-07-13']);
+  assertEquals(cuotas.map((c) => c.numero), [1, 2, 3, 4]);
+  assertEquals(vencimientoCuota('2026-03-15', 2), '2026-05-14');
+});
+
+Deno.test('en varias cuotas el capital suma el principal y la cuota es casi constante', () => {
+  for (const [monto, n] of [[1000, 3], [1234.56, 6], [10000, 60], [0.05, 2], [99.99, 5]]) {
+    const cuotas = generarCronograma(monto, n, '2026-03-15');
+    const capital = cuotas.reduce((s, c) => s + Math.round(c.capital * 100), 0);
+    assertEquals(capital, Math.round(monto * 100), `${monto} en ${n}`);
+    for (const c of cuotas) {
+      assertEquals(Math.round((c.capital + c.interes) * 100), Math.round(c.total * 100));
+      assertEquals(c.capital >= 0 && c.interes >= 0, true);
+    }
+    // Todas menos la última tienen el mismo total.
+    const totales = new Set(cuotas.slice(0, -1).map((c) => c.total));
+    assertEquals(totales.size <= 1, true, `cuota constante ${monto} en ${n}`);
+  }
+});
+
+Deno.test('3 cuotas de S/ 1 000: el interés baja al amortizar capital', () => {
+  const cuotas = generarCronograma(1000, 3, '2026-03-15');
+  // Interés del primer periodo = 1000 × 2.2104 % = 22.10; el total de la cuota es el mismo todo el plazo.
+  assertEquals(cuotas[0].interes, 22.1);
+  assertEquals(cuotas[0].interes > cuotas[1].interes && cuotas[1].interes > cuotas[2].interes, true);
+  assertEquals(cuotas[0].total, 348.18);
+  assertEquals(cuotas[1].total, 348.18);
+  assertEquals(Math.abs(totalAPagar(cuotas) - 1044.53) < 0.05, true); // 3 × 348.18 (± ajuste de centavos)
 });
 
 Deno.test('validación de monto y fecha', () => {

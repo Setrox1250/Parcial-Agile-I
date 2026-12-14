@@ -13,7 +13,8 @@
   color: var(--text-h);
 }
 
-.campo input {
+.campo input,
+.campo select {
   font: inherit;
   padding: 10px 12px;
   border: 1px solid var(--border);
@@ -23,7 +24,8 @@
   letter-spacing: 1px;
 }
 
-.campo input:focus-visible {
+.campo input:focus-visible,
+.campo select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-color: var(--accent-border);

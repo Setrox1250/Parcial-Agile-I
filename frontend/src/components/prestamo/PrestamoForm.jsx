@@ -13,16 +13,17 @@ import { fechasDemo, hoyLima } from '../../utils/fechasPrestamo.js'
 import { soles } from '../../utils/dinero.js'
 import './prestamo.css'
 
-const PLAZO_DIAS = 30
+// Cuotas de 30 días cada una; el servidor valida el mismo rango.
+const MAX_CUOTAS = 60
 
 const PASOS = [
-  { titulo: 'Condiciones', descripcion: 'Monto y fecha (plazo fijo: 30 días)' },
+  { titulo: 'Condiciones', descripcion: 'Monto, número de cuotas y fecha' },
   { titulo: 'Cronograma', descripcion: 'Revisar y confirmar' },
 ]
 
 // Formulario de originación (HU-05 5.4) en dos pasos: condiciones y
 // confirmación del cronograma, con retorno al paso anterior y un único botón
-// de confirmación. Monto PEN, plazo fijo de 30 días (una sola cuota), fecha de originación y TEA 30 % fija.
+// de confirmación. Monto PEN, número de cuotas (cada una a 30 días), fecha de originación y TEA 30 % fija.
 // ADMIN elige sucursal (RN-30).
 export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const { usuario } = useAuth()
@@ -36,6 +37,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
   const [referencia, setReferencia] = useState('')
   const [paso, setPaso] = useState('datos')
   const [monto, setMonto] = useState('')
+  const [cuotas, setCuotas] = useState('1')
   const hoy = hoyLima()
   const casos = permiteFechaAnterior ? fechasDemo(hoy) : []
   const [fecha, setFecha] = useState(hoy)
@@ -99,6 +101,11 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
       nuevos.monto = 'El monto no puede exceder S/ 10000.00 (cupo global).'
     }
 
+    const cuotasNum = Number(cuotas)
+    if (!Number.isInteger(cuotasNum) || cuotasNum < 1 || cuotasNum > MAX_CUOTAS) {
+      nuevos.cuotas = `El número de cuotas debe ser un entero de 1 a ${MAX_CUOTAS}.`
+    }
+
     if (!fecha) {
       nuevos.fecha = 'Ingrese la fecha de originación.'
     } else if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha < '2000-01-01') {
@@ -130,7 +137,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
     setCargandoPreview(true)
     const respuesta = await previewCronograma({
       monto: Number(monto),
-      plazoDias: PLAZO_DIAS,
+      cuotas: Number(cuotas),
       fechaOriginacion: fecha,
     })
     setCargandoPreview(false)
@@ -151,7 +158,7 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
         prestatarioId,
         representanteId: representanteId || undefined,
         monto: Number(monto),
-        plazoDias: PLAZO_DIAS,
+        cuotas: Number(cuotas),
         fechaOriginacion: fecha,
         sucursalId: esAdmin ? sucursalId : undefined,
         metodo,
@@ -263,11 +270,27 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             hint="Principal > 0 sin mínimo comercial; máximo S/ 10000.00 (cupo global)."
           />
 
-          <div className="campo-fijo">
-            <span className="campo-fijo-etiqueta">Plazo</span>
-            <strong>30 días · una sola cuota</strong>
-            <small>El plazo es fijo: una sola cuota a 30 días.</small>
-          </div>
+          <CampoTexto
+            id="cuotas"
+            etiqueta="Número de cuotas"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max={MAX_CUOTAS}
+            step="1"
+            value={cuotas}
+            onChange={(e) => {
+              setCuotas(e.target.value)
+              invalidarPreview()
+            }}
+            disabled={bloqueado}
+            error={errores.cuotas}
+            hint={Number(cuotas) === 1
+              ? 'Se paga todo en una sola cuota a los 30 días. Admite de 1 a 60 cuotas.'
+              : Number.isInteger(Number(cuotas)) && Number(cuotas) > 1
+                ? `${cuotas} cuotas constantes, una cada 30 días (${Number(cuotas) * 30} días en total); el interés se calcula sobre el saldo (TEA 30 %).`
+                : 'Cada cuota vence 30 días después de la anterior (de 1 a 60 cuotas).'}
+          />
 
           <CampoTexto
             id="fecha"
@@ -280,8 +303,8 @@ export default function PrestamoForm({ prestatarioId, onOrigenExitoso }) {
             disabled={bloqueado}
             error={errores.fecha}
             hint={permiteFechaAnterior
-              ? 'Elige hoy o una fecha anterior. La cuota vence 30 días después.'
-              : 'Debe ser la fecha de hoy. La cuota vence 30 días después.'}
+              ? 'Elige hoy o una fecha anterior. La primera cuota vence 30 días después.'
+              : 'Debe ser la fecha de hoy. La primera cuota vence 30 días después.'}
           />
 
           {permiteFechaAnterior && (
