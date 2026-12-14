@@ -552,3 +552,16 @@ input:focus, select:focus { border-color: #68b8bb; box-shadow: 0 0 0 3px rgba(8,
 .validar-voucher > p { flex-basis: 100%; margin: 0; }
 .validar-voucher--compacto { margin: 0 0 0.5rem; }
 .validar-voucher--compacto input[type="file"] { max-width: 14rem; font-size: 0.85rem; }
+
+/* Selector de medio de pago con iconos */
+.selector-medio { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 0; border: 0; }
+.selector-medio legend { padding: 0; margin-bottom: 8px; font-size: .85rem; font-weight: 700; }
+.selector-medio-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+.selector-medio-opcion { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 92px; padding: 12px 8px; border: 1.5px solid var(--border); border-radius: 12px; background: #fff; color: #3c5662; text-align: center; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.selector-medio-opcion:hover { border-color: #08717b; }
+.selector-medio-opcion input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.selector-medio-opcion:focus-within { outline: 2px solid #08717b; outline-offset: 2px; }
+.selector-medio-opcion--activa { border-color: #08717b; background: #e5f4f3; color: #08717b; box-shadow: 0 0 0 1px #08717b inset; }
+.selector-medio-titulo { font-size: .9rem; font-weight: 750; }
+.selector-medio-detalle { font-size: .72rem; opacity: .8; }
+.selector-medio:disabled .selector-medio-opcion { opacity: .6; cursor: not-allowed; }

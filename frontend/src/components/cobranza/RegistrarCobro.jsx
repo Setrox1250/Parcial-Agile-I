@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Dialogo from '../ui/Dialogo.jsx'
 import ValidarVoucher from './ValidarVoucher.jsx'
+import SelectorMedio from './SelectorMedio.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { disponibilidadVouchers } from '../../services/vouchers.js'
@@ -104,6 +105,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
         proveedor: p.id,
         metodo,
         publicKey: p.publicKey,
+        proveedorNombre: p.nombre,
         etiqueta: `${NOMBRE_METODO[metodo] ?? metodo} (${p.nombre})`,
       }))).sort((a, b) => (ORDEN_METODO[a.metodo] ?? 9) - (ORDEN_METODO[b.metodo] ?? 9)))
       setFlowConfig(r.data.flow ?? null)
@@ -121,6 +123,21 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   const enLinea = opcionesEnLinea.find((o) => o.valor === medio) ?? null
   const flow = medio === 'FLOW'
   const nombreMedioElegido = enLinea?.etiqueta ?? NOMBRE_MEDIO[medio]
+  // Medios que se ofrecen, en el orden en que se muestran como botones.
+  const opcionesMedio = [
+    ...(puedeEfectivo ? [{ valor: 'EFECTIVO', titulo: 'Efectivo', icono: 'efectivo' }] : []),
+    ...opcionesEnLinea.map((o) => ({
+      valor: o.valor,
+      titulo: NOMBRE_METODO[o.metodo] ?? o.metodo,
+      detalle: o.proveedorNombre,
+      icono: o.metodo === 'YAPE' ? 'yape' : 'tarjeta',
+    })),
+    { valor: 'TRANSFERENCIA', titulo: 'Transferencia', detalle: 'CCI', icono: 'transferencia' },
+    ...(yapeValidable ? [{ valor: 'YAPE', titulo: 'Yape', detalle: 'N.° de operación', icono: 'yape' }] : []),
+    ...(flowConfig?.habilitada
+      ? [{ valor: 'FLOW', titulo: 'QR', detalle: `Flow${flowConfig.sandbox ? ' · pruebas' : ''}`, icono: 'qr' }]
+      : []),
+  ]
 
   // Mientras la orden de Flow está pendiente se consulta su estado; el servidor
   // también consulta a Flow por si la notificación no llegó.
@@ -476,18 +493,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               />
             </label>
 
-            <label>
-              Medio
-              <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
-                {puedeEfectivo && <option value="EFECTIVO">Efectivo</option>}
-                {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
-                <option value="TRANSFERENCIA">Transferencia CCI</option>
-                {yapeValidable && <option value="YAPE">Yape (número de operación)</option>}
-                {flowConfig?.habilitada && (
-                  <option value="FLOW">{NOMBRE_MEDIO.FLOW}{flowConfig.sandbox ? ' — pruebas' : ''}</option>
-                )}
-              </select>
-            </label>
+            <SelectorMedio
+              opciones={opcionesMedio}
+              valor={medio}
+              onChange={setMedio}
+              disabled={enviando}
+            />
 
             {flow && (
               <label>
