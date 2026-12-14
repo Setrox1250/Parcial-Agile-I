@@ -7,17 +7,11 @@
 //   * Colores: ROJO vencida · AMARILLO vence hoy · VERDE vence después de hoy y
 //     dentro de la semana · sin color el resto.
 
-import { rangoSemana } from '../cartera/logica.js';
+import { rangoMes, rangoSemana } from '../cartera/logica.js';
+
+export { rangoMes };
 
 const UMBRAL = 0.005;
-
-// Primer y último día del mes de `hoy`.
-export function rangoMes(hoy) {
-  const [anio, mes] = hoy.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
-  const mm = String(mes).padStart(2, '0');
-  return { inicio: `${anio}-${mm}-01`, fin: `${anio}-${mm}-${String(ultimo).padStart(2, '0')}` };
-}
 
 // Último vencimiento que se lista: el mayor entre el fin del mes y el fin de la semana.
 export function limiteListado(hoy) {

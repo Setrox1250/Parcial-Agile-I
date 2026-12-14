@@ -2,7 +2,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import {
   rangoSemana, diasEntre, clasificarPrestamo,
-  esVisibleEnListadoInicial, compararFilas, parseBusqueda, hoyLima, palabrasBusqueda,
+  esVisibleEnListadoInicial, tieneCuotaPagadaDelMes, compararFilas, parseBusqueda, hoyLima, palabrasBusqueda,
 } from './logica.js';
 
 // Miércoles 2026-12-09: semana lun 7-dic … dom 13-dic.
@@ -63,6 +63,30 @@ Deno.test('listado inicial: vigentes + morosos; sin pagados ni judiciales', () =
   assertEquals(visible('PAGADO', [cuota('2026-12-05', 0)]), false, 'pagado oculto');
   assertEquals(visible('ACTIVO', [cuota('2026-09-01')], true), false, 'judicial oculto aunque sea moroso');
   assertEquals(visible('PENDIENTE_DESEMBOLSO', [cuota('2026-12-20')]), false, 'sin desembolsar no es cartera');
+});
+
+Deno.test('cuota pagada del mes: saldo cero y vencimiento en el mes en curso', () => {
+  assertEquals(tieneCuotaPagadaDelMes([cuota('2026-12-05', 0)], HOY), true);
+  assertEquals(tieneCuotaPagadaDelMes([cuota('2026-12-31', 0)], HOY), true, 'último día del mes');
+  assertEquals(tieneCuotaPagadaDelMes([cuota('2026-11-30', 0)], HOY), false, 'mes anterior');
+  assertEquals(tieneCuotaPagadaDelMes([cuota('2027-01-01', 0)], HOY), false, 'mes siguiente');
+  assertEquals(tieneCuotaPagadaDelMes([cuota('2026-12-05', 40)], HOY), false, 'con saldo no es pagada');
+  assertEquals(tieneCuotaPagadaDelMes([], HOY), false);
+});
+
+Deno.test('listado inicial: el préstamo pagado en el mes sigue visible como pagado', () => {
+  const visible = (estado, cuotas, { judicial = false, pagadaDelMes } = {}) =>
+    esVisibleEnListadoInicial({
+      estado, judicial, pagadaDelMes,
+      clasificacion: clasificarPrestamo({ estado, cuotas, hoy: HOY }),
+    });
+  const pagadas = [cuota('2026-12-05', 0)];
+  assertEquals(visible('PAGADO', pagadas, { pagadaDelMes: true }), true, 'pagado este mes');
+  assertEquals(visible('PAGADO', pagadas, { pagadaDelMes: false }), false, 'pagado en otro mes');
+  assertEquals(visible('ACTIVO', pagadas, { pagadaDelMes: true }), true, 'todas las cuotas pagadas pero aún ACTIVO');
+  assertEquals(visible('PAGADO', pagadas, { pagadaDelMes: true, judicial: true }), false, 'judicial oculto');
+  assertEquals(visible('PENDIENTE_DESEMBOLSO', pagadas, { pagadaDelMes: true }), false);
+  assertEquals(visible('ACTIVO', [cuota('2026-12-20')], { pagadaDelMes: true }), true, 'con deuda, sin cambios');
 });
 
 Deno.test('orden: morosos más atrasados, hoy, semana, resto y pagados al final', () => {
