@@ -6,10 +6,11 @@
 
 const API = 'https://api.mercadopago.com';
 
-// Monto mínimo por medio. Yape: S/ 1,00 según la página de ayuda de Mercado Pago Perú
-// («monto mínimo y máximo que puedo pagar»); la documentación de la API no declara mínimo,
-// así que si Mercado Pago rechaza montos mayores, este valor debe subirse.
-export const MONTO_MINIMO = { YAPE: 1 };
+// Monto mínimo por medio. Yape: S/ 2,00. La documentación de la API no declara mínimo; en
+// producción Mercado Pago rechazó S/ 1,00 con «Invalid value for transaction_amount» y aceptó
+// S/ 5,00. S/ 2,00 está por encima de lo que cubre la comisión (≈ S/ 1,23); si rechaza montos
+// mayores, este valor debe subirse.
+export const MONTO_MINIMO = { YAPE: 2 };
 
 const MENSAJES = {
   cc_rejected_insufficient_amount: 'Saldo o línea insuficiente.',

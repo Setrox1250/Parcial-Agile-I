@@ -102,10 +102,11 @@ Deno.test('si Mercado Pago rechaza el correo, el aviso es entendible', async () 
 Deno.test('Yape por Mercado Pago exige el monto mínimo; la tarjeta no', () => {
   const disponibles = [mercadopago];
   const yape = (monto) => parseCobro({ ...base, monto }, disponibles);
-  const bajo = yape(0.5);
+  const bajo = yape(1);
   assertEquals(bajo.error?.includes('monto mínimo'), true);
-  assertEquals(bajo.error?.includes('S/ 1,00'), true);
-  assertEquals(yape(1).error, null);
+  assertEquals(bajo.error?.includes('S/ 2,00'), true);
+  assertEquals(yape(1.99).error?.includes('monto mínimo'), true);
+  assertEquals(yape(2).error, null);
   assertEquals(yape(5).error, null);
   const tarjeta = parseCobro({ ...base, metodo: 'TARJETA', paymentMethodId: 'visa', monto: 0.5 }, disponibles);
   assertEquals(tarjeta.error, null);
