@@ -17,11 +17,13 @@ const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' 
 
 const NOMBRE_MEDIO = {
   EFECTIVO: 'Efectivo',
-  FLOW: 'Yape con QR / banca móvil / agente (Flow)',
+  FLOW: 'QR / banca móvil / agente (Flow)',
   YAPE: 'Yape (número de operación)',
   TRANSFERENCIA: 'Transferencia CCI',
 }
-const NOMBRE_METODO = { TARJETA: 'Tarjeta', YAPE: 'Yape en línea' }
+// Con las pasarelas en línea solo se ofrece Yape (celular + código de aprobación de la app);
+// la tarjeta no forma parte de los medios del requisito 4.
+const NOMBRE_METODO = { YAPE: 'Yape' }
 
 // Datos visibles del negocio académico y de la cuenta que recibe transferencias.
 const EMPRESA = import.meta.env.VITE_NOMBRE_EMPRESA || 'Empresa de préstamos'
@@ -96,7 +98,7 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
   useEffect(() => {
     configuracionPasarela().then((r) => {
       if (!r.ok) return
-      setOpcionesEnLinea((r.data.proveedores ?? []).flatMap((p) => p.metodos.map((metodo) => ({
+      setOpcionesEnLinea((r.data.proveedores ?? []).flatMap((p) => p.metodos.filter((metodo) => metodo === 'YAPE').map((metodo) => ({
         valor: `${p.id}:${metodo}`,
         proveedor: p.id,
         metodo,
@@ -477,12 +479,12 @@ export default function RegistrarCobro({ prestamos, prestamoInicial, onRegistrad
               Medio
               <select value={medio} onChange={(e) => setMedio(e.target.value)} disabled={enviando}>
                 {puedeEfectivo && <option value="EFECTIVO">Efectivo</option>}
+                {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+                <option value="TRANSFERENCIA">Transferencia CCI</option>
+                {yapeValidable && <option value="YAPE">Yape (número de operación)</option>}
                 {flowConfig?.habilitada && (
                   <option value="FLOW">{NOMBRE_MEDIO.FLOW}{flowConfig.sandbox ? ' — pruebas' : ''}</option>
                 )}
-                <option value="TRANSFERENCIA">Transferencia CCI</option>
-                {yapeValidable && <option value="YAPE">Yape (número de operación)</option>}
-                {opcionesEnLinea.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
               </select>
             </label>
 
