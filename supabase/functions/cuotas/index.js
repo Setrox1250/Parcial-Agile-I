@@ -24,7 +24,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  moraEnPausa, limiteListado, esCuotaListable, compararCuotas,
+  moraEnPausa, limiteListado, rangoMes, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 

@@ -90,6 +90,7 @@ export function componerCorreo(comp) {
       ["Total mora", soles(desglose.mora)],
       ["Total interés", soles(desglose.interes)],
       ["Total capital", soles(desglose.capital)],
+      Number(d.ajuste_redondeo) > 0 && ["Ajuste por redondeo (a favor del cliente)", soles(d.ajuste_redondeo)],
     ]],
     ["Saldo después de este pago", [
       ["Cuotas pendientes", soles(saldo.cuotas)],

@@ -169,3 +169,99 @@ BEGIN
     );
 END;
 $$;
+
+-- emitir_comprobante: cuerpo vigente de 20261208120000 más el ajuste por redondeo, para que
+-- el comprobante (inmutable) cuadre: importe pagado + ajuste = total aplicado.
+CREATE OR REPLACE FUNCTION public.emitir_comprobante(p_pago_id UUID)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_id UUID;
+    v_pago public.pagos%ROWTYPE;
+    v_prestamo public.prestamos%ROWTYPE;
+    v_sucursal TEXT;
+    v_prestatario JSONB;
+    v_aplicado JSONB;
+    v_mora NUMERIC(12,2);
+    v_interes NUMERIC(12,2);
+    v_capital NUMERIC(12,2);
+    v_saldo NUMERIC(12,2);
+    v_mora_pend NUMERIC(12,2);
+BEGIN
+    SELECT id INTO v_id FROM public.comprobantes WHERE pago_id = p_pago_id;
+    IF FOUND THEN RETURN v_id; END IF;
+
+    SELECT * INTO v_pago FROM public.pagos WHERE id = p_pago_id;
+    IF NOT FOUND OR v_pago.imputado_en IS NULL THEN RETURN NULL; END IF;
+
+    SELECT * INTO v_prestamo FROM public.prestamos WHERE id = v_pago.prestamo_id;
+    SELECT nombre INTO v_sucursal FROM public.sucursales WHERE id = v_prestamo.sucursal_id;
+
+    SELECT CASE WHEN pr.tipo = 'EMPRESA'
+                THEN jsonb_build_object('tipo', 'EMPRESA',
+                                        'documento', e.ruc,
+                                        'nombre', e.razon_social)
+                ELSE jsonb_build_object('tipo', 'PERSONA_NATURAL',
+                                        'documento', pn.dni,
+                                        'nombre', trim(concat_ws(' ', pn.nombres,
+                                                   pn.apellido_paterno, pn.apellido_materno)))
+           END
+    INTO v_prestatario
+    FROM public.prestatarios pr
+    LEFT JOIN public.empresas e ON e.prestatario_id = pr.id
+    LEFT JOIN public.personas_naturales pn ON pn.prestatario_id = pr.id
+    WHERE pr.id = v_prestamo.prestatario_id;
+
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+               'cuota', c.numero,
+               'vencimiento', to_char(c.vencimiento, 'YYYY-MM-DD'),
+               'mora', qi.importe_mora,
+               'interes', qi.importe_interes,
+               'capital', qi.importe_capital
+           ) ORDER BY c.numero), '[]'::jsonb),
+           COALESCE(SUM(qi.importe_mora), 0),
+           COALESCE(SUM(qi.importe_interes), 0),
+           COALESCE(SUM(qi.importe_capital), 0)
+    INTO v_aplicado, v_mora, v_interes, v_capital
+    FROM public.pagos_imputaciones qi
+    JOIN public.cuotas c ON c.id = qi.cuota_id
+    WHERE qi.pago_id = p_pago_id;
+
+    SELECT COALESCE(SUM(c.total_programado - COALESCE(t.total_abonado, 0)), 0),
+           COALESCE(SUM(public.mora_pendiente_cuota(c.id)), 0)
+    INTO v_saldo, v_mora_pend
+    FROM public.cuotas c
+    LEFT JOIN public.cuotas_totales_imputados t ON t.cuota_id = c.id
+    WHERE c.prestamo_id = v_pago.prestamo_id AND c.estado <> 'PAGADA';
+
+    INSERT INTO public.comprobantes (pago_id, datos)
+    VALUES (p_pago_id, jsonb_build_object(
+        'prestamo_id', v_pago.prestamo_id,
+        'sucursal', v_sucursal,
+        'prestatario', v_prestatario,
+        'monto', v_pago.monto,
+        'ajuste_redondeo', v_pago.ajuste_redondeo,
+        'medio', v_pago.medio,
+        'referencia', v_pago.referencia,
+        'fecha_pago', to_char(v_pago.registrado_en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD HH24:MI'),
+        'registrado_por', v_pago.registra,
+        'desglose', jsonb_build_object('mora', v_mora, 'interes', v_interes, 'capital', v_capital),
+        'cuotas', v_aplicado,
+        'saldo_pendiente', jsonb_build_object(
+            'cuotas', ROUND(v_saldo, 2),
+            'mora', ROUND(v_mora_pend, 2),
+            'total', ROUND(v_saldo + v_mora_pend, 2)
+        )
+    ))
+    ON CONFLICT (pago_id) DO NOTHING
+    RETURNING id INTO v_id;
+
+    IF v_id IS NULL THEN
+        SELECT id INTO v_id FROM public.comprobantes WHERE pago_id = p_pago_id;
+    END IF;
+    RETURN v_id;
+END;
+$$;

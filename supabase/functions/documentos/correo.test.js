@@ -75,6 +75,13 @@ Deno.test("componerCorreo: datos del comprobante, escapados, con la leyenda inte
   assert.ok(texto.includes("no sustituye a un comprobante electrónico de SUNAT"));
 });
 
+Deno.test("componerCorreo: el ajuste por redondeo solo aparece cuando existe", () => {
+  const sin = componerCorreo(comprobante);
+  assert.ok(!sin.texto.includes("Ajuste por redondeo"));
+  const con = componerCorreo({ ...comprobante, datos: { ...comprobante.datos, ajuste_redondeo: 0.01 } });
+  assert.ok(con.texto.includes("Ajuste por redondeo (a favor del cliente): S/ 0.01"), con.texto);
+});
+
 Deno.test("leerConfig: sin llave o sin remitente no hay configuración", () => {
   const env = (valores) => (nombre) => valores[nombre];
   assert.equal(leerConfig(env({})), null);

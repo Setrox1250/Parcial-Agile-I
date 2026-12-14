@@ -45,6 +45,10 @@ BEGIN
     IF v_estado_cuota <> 'PAGADA' OR v_estado_prestamo <> 'PAGADO' THEN
         RAISE EXCEPTION 'caso 1: cuota % y préstamo % (esperado PAGADA y PAGADO)', v_estado_cuota, v_estado_prestamo;
     END IF;
+    -- El comprobante (inmutable) deja constancia del ajuste: cuadra importe pagado + ajuste = total aplicado.
+    IF COALESCE((SELECT (datos->>'ajuste_redondeo')::numeric FROM public.comprobantes WHERE pago_id = v_pago.id), -1) <> 0.01 THEN
+        RAISE EXCEPTION 'caso 1: el comprobante debe registrar ajuste_redondeo 0.01: %', (SELECT datos FROM public.comprobantes WHERE pago_id = v_pago.id);
+    END IF;
 
     -- 2) Sobrepago: 102.30 sobre 102.21 sigue rechazado y no deja registros.
     v_prestamo := pg_temp.nuevo_prestamo(2.21);

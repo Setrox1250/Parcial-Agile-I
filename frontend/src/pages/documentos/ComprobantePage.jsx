@@ -146,6 +146,12 @@ export default function ComprobantePage() {
                 <td className="doc-importe">{soles(desglose.capital ?? 0)}</td>
                 <td className="doc-importe"><strong>{soles(totalCuota(desglose))}</strong></td>
               </tr>
+              {Number(d.ajuste_redondeo) > 0 && (
+                <tr>
+                  <th colSpan={5}>Ajuste por redondeo (a favor del cliente)</th>
+                  <td className="doc-importe">{soles(d.ajuste_redondeo)}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
         </div>
