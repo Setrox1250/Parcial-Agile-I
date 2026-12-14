@@ -129,3 +129,16 @@ Deno.test('el alta incluye el medio de desembolso y solo la transferencia lleva 
     assertEquals(invalido.datos, undefined);
   }
 });
+
+Deno.test('originación: la firma del prestatario es opcional y debe ser un PNG', () => {
+  const base = { prestatarioId: UUID, monto: 1500, metodo: 'EFECTIVO', plazoDias: 30, idempotencyKey: 'clave-12345678' };
+  assertEquals(parseCuerpoOriginacion(base, false).datos.firmaPrestatario, null);
+  assertEquals(parseCuerpoOriginacion({ ...base, firmaPrestatario: null }, false).datos.firmaPrestatario, null);
+
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  assertEquals(parseCuerpoOriginacion({ ...base, firmaPrestatario: png }, false).datos.firmaPrestatario, png);
+
+  for (const mala of ['data:image/svg+xml;base64,AAAA', 'javascript:alert(1)', 123, '', 'data:image/png;base64,' + 'A'.repeat(300000)]) {
+    assertEquals(parseCuerpoOriginacion({ ...base, firmaPrestatario: mala }, false).error !== null, true, String(mala).slice(0, 30));
+  }
+});

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import Modal from '../../components/ui/Modal.jsx'
+import Modal from '../ui/Modal.jsx'
 import { limitesDelTrazo } from '../../utils/firma.js'
-import './configuracion.css'
+import './firma.css'
 
 const ANCHO = 600
 const ALTO = 200
@@ -10,7 +10,14 @@ const MAX_CARACTERES = 300000 // mismo tope que valida el servidor
 
 // Ventana para dibujar la firma con mouse, dedo o lápiz. Entrega un PNG de fondo
 // transparente recortado al trazo (onGuardar(dataUrl)).
-export default function FirmaModal({ onGuardar, onCerrar, guardando = false }) {
+export default function FirmaModal({
+  onGuardar,
+  onCerrar,
+  guardando = false,
+  titulo = 'Firma del negocio',
+  eyebrow = 'CONFIGURACIÓN',
+  textoGuardar = 'Guardar firma',
+}) {
   const lienzoRef = useRef(null)
   const dibujandoRef = useRef(false)
   const ultimoRef = useRef(null)
@@ -97,8 +104,8 @@ export default function FirmaModal({ onGuardar, onCerrar, guardando = false }) {
 
   return (
     <Modal
-      titulo="Firma del negocio"
-      eyebrow="CONFIGURACIÓN"
+      titulo={titulo}
+      eyebrow={eyebrow}
       subtitulo="Dibuja la firma con el mouse, el dedo o un lápiz táctil."
       onCerrar={guardando ? undefined : onCerrar}
       bloquearCierre={guardando}
@@ -108,7 +115,7 @@ export default function FirmaModal({ onGuardar, onCerrar, guardando = false }) {
           <button type="button" className="btn btn-secundario" onClick={borrar} disabled={guardando}>Borrar</button>
           <button type="button" className="btn btn-secundario" onClick={onCerrar} disabled={guardando}>Cancelar</button>
           <button type="button" className="btn" onClick={guardar} disabled={guardando}>
-            {guardando ? 'Guardando…' : 'Guardar firma'}
+            {guardando ? 'Guardando…' : textoGuardar}
           </button>
         </>
       )}

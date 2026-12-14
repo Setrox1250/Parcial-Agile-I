@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Alerta from '../../components/ui/Alerta.jsx'
 import Dialogo from '../../components/ui/Dialogo.jsx'
-import FirmaModal from './FirmaModal.jsx'
+import FirmaModal from '../../components/firma/FirmaModal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { fijarModo, guardarFirma, obtenerConfiguracion, quitarFirma } from '../../services/configuracion.js'
 import './configuracion.css'
