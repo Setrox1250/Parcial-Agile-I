@@ -124,6 +124,11 @@ export function armarFondo(sucursal, fondo, sucursalPropiaId) {
   };
 }
 
+// La cuota es de una sucursal distinta a la de quien consulta (el ADMIN ve todas como propias).
+export function esOtraSucursal({ rol, sucursalPerfil, sucursalCuota }) {
+  return rol !== "ADMIN" && sucursalCuota !== sucursalPerfil;
+}
+
 // Total pagado a una cuota: suma de lo imputado (capital + interés + mora) por sus pagos
 // confirmados, en céntimos. `pagos` es [{ fecha, total }]; sin pagos, 0.
 export function totalPagado(pagos) {

@@ -4,6 +4,7 @@ import { useCuotasEnVivo } from './useCuotasEnVivo.js'
 import { useBusquedaCuotas } from './useBusquedaCuotas.js'
 import TablaCuotas from './TablaCuotas.jsx'
 import PanelCobro from './PanelCobro.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
 
 const MIN_BUSQUEDA = 3
 
@@ -15,6 +16,8 @@ const MIN_BUSQUEDA = 3
 export default function CuotasPorCobrar({ recarga = 0 }) {
   const [params, setParams] = useSearchParams()
   const q = (params.get('q') ?? '').trim()
+  const [todas, setTodas] = useState(false)
+  const { usuario } = useAuth()
 
   if (q.length >= MIN_BUSQUEDA) {
     const volver = () => {
@@ -24,15 +27,31 @@ export default function CuotasPorCobrar({ recarga = 0 }) {
     }
     return <ResultadosCuotas key={q} q={q} recarga={recarga} onVolver={volver} />
   }
-  return <CuotasEnVivo />
+  // El ADMIN ya ve todas las sucursales; el resto puede ampliar la lista.
+  const puedeAmpliar = usuario?.rol !== 'ADMIN'
+  return (
+    <CuotasEnVivo
+      key={todas ? 'todas' : 'propia'}
+      todas={todas}
+      onAlternar={puedeAmpliar ? () => setTodas((v) => !v) : null}
+    />
+  )
 }
 
-function CuotasEnVivo() {
-  const { filas, truncado, cargando, error, recargar } = useCuotasEnVivo()
+function CuotasEnVivo({ todas, onAlternar }) {
+  const { filas, truncado, cargando, error, recargar } = useCuotasEnVivo({ todas })
   const [cobro, setCobro] = useState(null)
 
   return (
     <div className="inicio-cuotas">
+      {onAlternar && (
+        <div className="cuotas-alcance">
+          <span>{todas ? 'Mostrando las cuotas de todas las sucursales.' : 'Mostrando las cuotas de tu sucursal.'}</span>
+          <button type="button" className="btn btn-secundario" onClick={onAlternar} disabled={cargando}>
+            {todas ? 'Ver solo mi sucursal' : 'Ver otras sucursales'}
+          </button>
+        </div>
+      )}
       <TablaCuotas
         filas={filas}
         cargando={cargando}

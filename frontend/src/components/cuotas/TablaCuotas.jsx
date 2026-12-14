@@ -116,6 +116,9 @@ export default function TablaCuotas({ filas, cargando, error, truncado, onCobrar
                         {resultados && etiquetasVisibles(f).map((texto) => (
                           <span key={texto} className="cuotas-etiqueta">{texto}</span>
                         ))}
+                        {!resultados && f.otraSucursal && (
+                          <span className="cuotas-etiqueta">Otra sucursal</span>
+                        )}
                         {esAbonoParcial(f) && (
                           <span className="cuotas-etiqueta cuotas-etiqueta--parcial">Abono parcial</span>
                         )}

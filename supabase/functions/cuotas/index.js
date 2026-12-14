@@ -3,6 +3,9 @@
 //   GET /cuotas                    -> { hoy, filas, truncado? }: cuotas con deuda pendiente
 //                                     (saldo + mora) de préstamos ACTIVOS no judiciales,
 //                                     con vencimiento <= mayor entre fin de mes y fin de semana.
+//   GET /cuotas?todas=1            -> igual que el listado, pero con las cuotas de todas las sucursales
+//                                     (para quien no es ADMIN); las de otra sede traen otraSucursal: true.
+//                                     Se pueden cobrar desde cualquier sede (RN-30).
 //   GET /cuotas?q=<texto>          -> { hoy, filas, truncado? }: cuotas de los clientes que coinciden
 //                                     (DNI, RUC o nombre) en cualquier sucursal y estado de préstamo,
 //                                     con estadoPrestamo, etiquetas y cobrable. Máximo 200 filas
@@ -24,7 +27,7 @@ import { createAdminClient } from "../_shared/supabase.js";
 import { buscarPrestatarios, nombreBuscable } from "../_shared/busqueda.js";
 import { hoyLima, diasEntre, parseBusqueda } from "../cartera/logica.js";
 import {
-  moraEnPausa, totalPagado, limiteListado, rangoMes, esCuotaListable, compararCuotas,
+  moraEnPausa, totalPagado, esOtraSucursal, limiteListado, rangoMes, esCuotaListable, compararCuotas,
   etiquetasCuota, esCobrable, semaforoBusqueda, ordenarBusqueda, armarFondo, resumirPendientes,
 } from "./logica.js";
 
@@ -149,7 +152,7 @@ async function prestamosJudiciales(admin, prestamoIds) {
   return judiciales;
 }
 
-async function listar(admin, perfil, hoy) {
+async function listar(admin, perfil, hoy, todas = false) {
   const limite = limiteListado(hoy);
   const mes = rangoMes(hoy);
   const filas = [];
@@ -169,7 +172,7 @@ async function listar(admin, perfil, hoy) {
         .order("vencimiento").order("id")
         .range(desde, desde + TAMANO_PAGINA - 1);
       if (fuente.desde) consulta = consulta.gte("vencimiento", fuente.desde);
-      if (perfil.rol !== "ADMIN") consulta = consulta.eq("prestamos.sucursal_id", perfil.sucursal_id);
+      if (perfil.rol !== "ADMIN" && !todas) consulta = consulta.eq("prestamos.sucursal_id", perfil.sucursal_id);
       const { data, error } = await consulta;
       if (error) throw new Error(`cuotas: ${error.message}`);
       const pagina = data ?? [];
@@ -194,6 +197,7 @@ async function listar(admin, perfil, hoy) {
           ...contexto(c, m, detalles.get(c.id), hoy),
           prestatario: ficha(c.prestamos?.prestatarios),
           sucursal: c.prestamos?.sucursales?.nombre ?? null,
+          otraSucursal: esOtraSucursal({ rol: perfil.rol, sucursalPerfil: perfil.sucursal_id, sucursalCuota: c.prestamos?.sucursal_id }),
           vencimiento: c.vencimiento,
           saldo: m.saldo,
           mora: m.mora,
@@ -246,7 +250,7 @@ async function buscar(admin, perfil, busqueda, hoy) {
     const m = montos(c, detalles.get(c.id));
     const estadoPrestamo = c.prestamos?.estado ?? null;
     const judicial = judiciales.has(c.prestamo_id);
-    const otraSucursal = perfil.rol !== "ADMIN" && c.prestamos?.sucursal_id !== perfil.sucursal_id;
+    const otraSucursal = esOtraSucursal({ rol: perfil.rol, sucursalPerfil: perfil.sucursal_id, sucursalCuota: c.prestamos?.sucursal_id });
     return {
       cuotaId: c.id,
       prestamoId: c.prestamo_id,
@@ -344,7 +348,7 @@ Deno.serve(async (req) => {
       const { filas, truncado } = await buscar(admin, perfil, busqueda, hoy);
       return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });
     }
-    const { filas, truncado } = await listar(admin, perfil, hoy);
+    const { filas, truncado } = await listar(admin, perfil, hoy, params.get("todas") === "1");
     return json(truncado ? { hoy, filas, truncado: true } : { hoy, filas });
   } catch (e) {
     console.error("cuotas:", e?.message ?? e);
