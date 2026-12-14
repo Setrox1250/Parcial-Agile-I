@@ -60,9 +60,10 @@ export function etiquetasCuota({ judicial, otraSucursal, totalAdeudado }) {
   return etiquetas;
 }
 
-// Solo se cobra una cuota con deuda de un préstamo ACTIVO que no esté en vía judicial.
-export function esCobrable({ estadoPrestamo, judicial, totalAdeudado }) {
-  return estadoPrestamo === 'ACTIVO' && !judicial && Number(totalAdeudado) > UMBRAL;
+// Se cobra una cuota con deuda de un préstamo ACTIVO. «Judicial» (expediente
+// extrajudicial) es seguimiento interno: los pagos posteriores se registran con normalidad.
+export function esCobrable({ estadoPrestamo, totalAdeudado }) {
+  return estadoPrestamo === 'ACTIVO' && Number(totalAdeudado) > UMBRAL;
 }
 
 // NEGRO: sin deuda; si no, el semáforo normal (ROJO/AMARILLO/VERDE/null).

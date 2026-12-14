@@ -33,3 +33,16 @@ export async function reprocesarMora() {
     return mapearError(error, 'No se pudo reprocesar la mora.')
   }
 }
+
+// Revisión de un expediente cerrado sin revisar: 'CONFIRMAR_CIERRE' o 'REABRIR', con motivo.
+export async function resolverRevisionExpediente(expedienteId, decision, motivo) {
+  try {
+    const cuerpo = await llamarFuncion('mora', {
+      method: 'PATCH', path: `/expedientes/${expedienteId}`, body: { decision, motivo },
+    })
+    if (cuerpo?.ok) return { ok: true, data: cuerpo }
+    return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada al registrar la decisión.')
+  } catch (error) {
+    return mapearError(error, 'No se pudo registrar la decisión.')
+  }
+}

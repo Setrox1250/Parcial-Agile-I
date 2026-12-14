@@ -1,5 +1,7 @@
 // HU-08: consulta de mora y expedientes extrajudiciales.
 // GET  /mora           -> moras abiertas y expedientes del ámbito autorizado.
+// PATCH /mora/expedientes/<uuid> -> { decision: CONFIRMAR_CIERRE | REABRIR, motivo } sobre un
+//                         expediente cerrado sin revisar (su préstamo ya está pagado).
 // POST /mora/procesar  -> reproceso manual, exclusivo de ADMIN. El proceso
 //                         ordinario lo ejecuta pg_cron diariamente en BD.
 
@@ -64,7 +66,7 @@ async function listar(admin, perfil) {
   let expedientes = admin
     .from('expedientes_extrajudicial')
     .select(
-      `id, prestamo_id, evento_mora_id, fecha_escalamiento, estado, responsable, accion, resultado, creado_en, prestamos!inner(${SELECT_PRESTAMO})`,
+      `id, prestamo_id, evento_mora_id, fecha_escalamiento, estado, responsable, accion, resultado, creado_en, cierre_sin_revisar, cerrado_en, decision_revision, motivo_revision, revisado_en, prestamos!inner(${SELECT_PRESTAMO})`,
     )
     .order('fecha_escalamiento', { ascending: true })
     .limit(100)
@@ -105,12 +107,48 @@ async function listar(admin, perfil) {
         accion: expediente.accion,
         resultado: expediente.resultado,
         creadoEn: expediente.creado_en,
+        cierreSinRevisar: expediente.cierre_sin_revisar === true,
+        cerradoEn: expediente.cerrado_en,
+        decisionRevision: expediente.decision_revision,
+        motivoRevision: expediente.motivo_revision,
+        revisadoEn: expediente.revisado_en,
         prestamo: formatearPrestamo(expediente.prestamos, fichas),
       })),
     })
   } catch {
     return errorResponse('No se pudo cargar la identidad de los prestatarios', 500, 'INTERNAL_ERROR')
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function resolverRevision(admin, perfil, req, expedienteId, correlacion) {
+  let cuerpo
+  try { cuerpo = await req.json() } catch { return errorResponse('JSON inválido.', 400, 'INVALID_JSON') }
+  const motivo = typeof cuerpo?.motivo === 'string' ? cuerpo.motivo.trim() : ''
+  if (!['CONFIRMAR_CIERRE', 'REABRIR'].includes(cuerpo?.decision) || motivo.length < 5) {
+    return errorResponse('Indique la decisión (confirmar el cierre o reabrir) y un motivo de al menos 5 caracteres.', 400, 'VALIDATION_ERROR')
+  }
+  const { data, error } = await admin.rpc('resolver_revision_expediente', {
+    p_actor: perfil.auth_user_id, p_expediente: expedienteId, p_decision: cuerpo.decision, p_motivo: motivo,
+  })
+  if (error || !data) return errorResponse('No se pudo registrar la decisión.', 500, 'INTERNAL_ERROR')
+  if (!data.ok) {
+    const estados = { NO_AUTORIZADO: 403, EXPEDIENTE_INEXISTENTE: 404, ESTADO_INVALIDO: 409, DATOS_INVALIDOS: 400 }
+    const mensajes = {
+      NO_AUTORIZADO: 'Solo el supervisor de la sucursal del préstamo o un administrador puede decidir.',
+      EXPEDIENTE_INEXISTENTE: 'No existe el expediente.',
+      ESTADO_INVALIDO: 'El expediente ya fue revisado o no está cerrado sin revisar.',
+    }
+    return errorResponse(mensajes[data.motivo] ?? 'No se pudo registrar la decisión.', estados[data.motivo] ?? 400, data.motivo)
+  }
+  if (!data.idempotente) {
+    await auditar(admin, {
+      perfil, correlacion, accion: 'ACTUALIZAR', entidad: 'expedientes_extrajudicial', entidadId: expedienteId,
+      metadatos: { decision: cuerpo.decision, motivo },
+    })
+  }
+  return json({ ok: true, estado: data.estado ?? null, idempotente: data.idempotente === true })
 }
 
 async function procesar(admin, perfil, correlacion) {
@@ -158,6 +196,11 @@ Deno.serve(async (req) => {
     }
     return listar(admin, perfil)
   }
+  const expedienteId = pathname.match(/\/mora\/expedientes\/([^/]+)$/)?.[1]
+  if (req.method === 'PATCH' && expedienteId) {
+    if (!UUID.test(expedienteId)) return errorResponse('Expediente inválido.', 400, 'VALIDATION_ERROR')
+    return resolverRevision(admin, perfil, req, expedienteId, correlacion)
+  }
   if (req.method === 'POST' && esProceso) return procesar(admin, perfil, correlacion)
-  return errorResponse('Use GET /mora o POST /mora/procesar', 405, 'METHOD_NOT_ALLOWED')
+  return errorResponse('Use GET /mora, PATCH /mora/expedientes/<id> o POST /mora/procesar', 405, 'METHOD_NOT_ALLOWED')
 })

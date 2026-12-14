@@ -36,6 +36,13 @@ import { fusionarPagos } from "./lista.js";
 
 const ROLES = ["ADMIN", "SUPERVISOR_FINANCIERO"];
 const LIMITE_PAGOS = 50;
+const LIMITE_PENDIENTES = 500;
+
+// Préstamo pedido con ?prestamo=<uuid> (cobro desde la consulta de un cliente).
+function prestamoPedido(req) {
+  const valor = new URL(req.url).searchParams.get("prestamo");
+  return esUuid(valor) ? valor : null;
+}
 
 const SELECT_PRESTAMO_ACTIVO =
   "id, prestatario_id, sucursal_id, principal, capital_insoluto, plazo_meses, estado, creado_en, desembolsado_en, " +
@@ -112,7 +119,7 @@ async function cargarFichas(admin, prestatarioIds) {
   return new Map(data.map((f) => [f.id, etiquetaFicha(f)]));
 }
 
-async function listar(admin, perfil) {
+async function listar(admin, perfil, prestamoExtra = null) {
   const esAdmin = perfil.rol === "ADMIN";
   if (!esAdmin && !perfil.sucursal_id) {
     return errorResponse("La sesión no tiene sucursal asignada", 403, "FORBIDDEN_BRANCH");
@@ -125,18 +132,24 @@ async function listar(admin, perfil) {
       .eq("estado", "ACTIVO")
       .order("creado_en", { ascending: false })
       .limit(50);
-    const consultaPagos = () => admin
-      .from("pagos")
-      .select(SELECT_PAGO)
-      .order("registrado_en", { ascending: false })
-      .limit(LIMITE_PAGOS);
-    let pagos = consultaPagos();
+    // Los pendientes de verificación no tienen tope de 50: uno antiguo seguiría
+    // reteniendo su número de operación sin forma de confirmarlo o rechazarlo.
+    const consultaPagos = (soloPendientes) => {
+      const q = admin
+        .from("pagos")
+        .select(SELECT_PAGO)
+        .order("registrado_en", { ascending: false });
+      return soloPendientes
+        ? q.eq("estado", "PENDIENTE_VERIFICACION").limit(LIMITE_PENDIENTES)
+        : q.neq("estado", "PENDIENTE_VERIFICACION").limit(LIMITE_PAGOS);
+    };
+    let pagos = [consultaPagos(true), consultaPagos(false)];
     // Pagos registrados por gente de mi sucursal sobre préstamos de otra: así
     // la sede encuentra (y verifica) lo que sus cajeros cobraron fuera.
-    let pagosDeMiGente = Promise.resolve({ data: [], error: null });
+    let pagosDeMiGente = [Promise.resolve({ data: [], error: null }), Promise.resolve({ data: [], error: null })];
     if (!esAdmin) {
       activos = activos.eq("sucursal_id", perfil.sucursal_id);
-      pagos = pagos.eq("prestamos.sucursal_id", perfil.sucursal_id);
+      pagos = pagos.map((q) => q.eq("prestamos.sucursal_id", perfil.sucursal_id));
       const { data: gente, error: errorGente } = await admin
         .from("perfiles")
         .select("auth_user_id")
@@ -144,16 +157,29 @@ async function listar(admin, perfil) {
         .eq("activo", true);
       if (errorGente) throw new Error("perfiles");
       const ids = (gente ?? []).map((g) => g.auth_user_id);
-      if (ids.length > 0) pagosDeMiGente = consultaPagos().in("registra", ids);
+      if (ids.length > 0) pagosDeMiGente = [consultaPagos(true).in("registra", ids), consultaPagos(false).in("registra", ids)];
     }
 
-    const [listaActivos, listaPropios, listaDeMiGente] = await Promise.all([activos, pagos, pagosDeMiGente]);
-    if (listaActivos.error || listaPropios.error || listaDeMiGente.error) throw new Error("consulta");
+    const [listaActivos, extra, ...listasPagos] = await Promise.all([
+      activos,
+      prestamoExtra
+        ? admin.from("prestamos").select(SELECT_PRESTAMO_ACTIVO).eq("id", prestamoExtra).eq("estado", "ACTIVO").maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      ...pagos, ...pagosDeMiGente,
+    ]);
+    if (listaActivos.error || extra.error || listasPagos.some((l) => l.error)) throw new Error("consulta");
+    const [propiosPend, propiosRec, miGentePend, miGenteRec] = listasPagos;
     const listaPagos = {
-      data: fusionarPagos([listaPropios.data, listaDeMiGente.data], LIMITE_PAGOS),
+      data: [
+        ...fusionarPagos([propiosPend.data, miGentePend.data], LIMITE_PENDIENTES),
+        ...fusionarPagos([propiosRec.data, miGenteRec.data], LIMITE_PAGOS),
+      ],
     };
 
-    const prestamosActivos = listaActivos.data ?? [];
+    // Cobro desde la consulta de un cliente: el préstamo pedido se incluye aunque
+    // no esté entre los 50 más recientes ni sea de la sucursal propia (R4.1).
+    const prestamosActivos = [...(listaActivos.data ?? [])];
+    if (extra.data && !prestamosActivos.some((p) => p.id === extra.data.id)) prestamosActivos.unshift(extra.data);
     const idsPrestamos = prestamosActivos.map((p) => p.id);
     const cuotasRes = idsPrestamos.length === 0
       ? { data: [], error: null }
@@ -466,7 +492,7 @@ Deno.serve(async (req) => {
   const admin = createAdminClient();
 
   if (req.method === "GET") {
-    return pagoId ? detalle(admin, perfil, pagoId) : listar(admin, perfil);
+    return pagoId ? detalle(admin, perfil, pagoId) : listar(admin, perfil, prestamoPedido(req));
   }
 
   if (req.method === "POST") {

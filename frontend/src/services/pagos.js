@@ -36,9 +36,13 @@ function mapearError(error, mensajeRed) {
   return fallo('FALLO_RED', mensajeRed)
 }
 
-export async function listarCobranza() {
+// `prestamo` pide incluir ese préstamo aunque no esté entre los más recientes
+// ni sea de la sucursal propia (cobro desde la consulta de un cliente).
+export async function listarCobranza({ prestamo } = {}) {
   try {
-    const cuerpo = await llamarFuncion('pagos')
+    const cuerpo = await llamarFuncion('pagos', {
+      path: prestamo ? `?prestamo=${encodeURIComponent(prestamo)}` : '',
+    })
     if (Array.isArray(cuerpo?.prestamos)) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada del servicio de cobranza.')
   } catch (error) {
@@ -72,12 +76,12 @@ export async function registrarPago({ prestamoId, monto, medio, referencia, idem
   }
 }
 
-export async function verificarPago(pagoId, accion) {
+export async function verificarPago(pagoId, accion, motivo) {
   try {
     const cuerpo = await llamarFuncion('pagos', {
       method: 'PATCH',
       path: `/${pagoId}`,
-      body: { accion },
+      body: motivo ? { accion, motivo } : { accion },
     })
     if (cuerpo?.pago) return { ok: true, data: cuerpo }
     return fallo('RESPUESTA_INESPERADA', 'Respuesta inesperada al verificar el cobro.')

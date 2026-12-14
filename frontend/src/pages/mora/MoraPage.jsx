@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { listarMora, reprocesarMora } from '../../services/mora'
+import { listarMora, reprocesarMora, resolverRevisionExpediente } from '../../services/mora'
+import Modal from '../../components/ui/Modal.jsx'
 import TablaDatos from '../../components/ui/TablaDatos.jsx'
 
 const PEN = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' })
@@ -24,6 +25,8 @@ export default function MoraPage() {
   const [procesando, setProcesando] = useState(false)
   const [error, setError] = useState(null)
   const [mensaje, setMensaje] = useState(null)
+  const [decision, setDecision] = useState(null)
+  const [guardando, setGuardando] = useState(false)
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -40,6 +43,18 @@ export default function MoraPage() {
   useEffect(() => {
     cargar()
   }, [cargar])
+
+  const decidir = async () => {
+    setGuardando(true)
+    const respuesta = await resolverRevisionExpediente(decision.expediente.id, decision.accion, decision.motivo.trim())
+    setGuardando(false)
+    if (!respuesta.ok) { setDecision({ ...decision, error: respuesta.error.message }); return }
+    setMensaje(decision.accion === 'CONFIRMAR_CIERRE'
+      ? 'Cierre confirmado: el expediente queda cerrado y revisado. El histórico se conserva.'
+      : 'Expediente reabierto: seguirá abierto por tiempo indefinido y el cliente queda bloqueado para un préstamo nuevo.')
+    setDecision(null)
+    await cargar()
+  }
 
   const reprocesar = async () => {
     setProcesando(true)
@@ -123,8 +138,13 @@ export default function MoraPage() {
         <div className="cola-operativa-cabecera"><div><p className="tarjeta-eyebrow">ESCALAMIENTO</p><h2>Expedientes extrajudiciales</h2></div><span>{expedientes.length} expedientes</span></div>
         <p className="nota">
           El expediente conserva la traza de la racha; no elimina deuda ni ejecuta acciones de
-          cobranza fuera del sistema.
+          cobranza fuera del sistema. Cuando el préstamo se paga, el expediente se cierra y queda
+          marcado «cerrado sin revisar» hasta que un supervisor confirme el cierre o lo reabra
+          (reabierto sigue abierto por tiempo indefinido y bloquea al cliente).
         </p>
+        {expedientes.some((e) => e.cierreSinRevisar) && (
+          <div className="aviso aviso-error">{expedientes.filter((e) => e.cierreSinRevisar).length} expediente(s) cerrado(s) sin revisar.</div>
+        )}
         {cargando ? (
           <p className="cargando">Cargando…</p>
         ) : expedientes.length === 0 ? (
@@ -132,7 +152,7 @@ export default function MoraPage() {
         ) : (
           <TablaDatos
             filas={expedientes}
-            columnas={['Prestatario', 'Sucursal', 'Escalado', 'Estado', 'Acción / resultado']}
+            columnas={['Prestatario', 'Sucursal', 'Escalado', 'Estado', 'Acción / resultado', 'Revisión']}
             clave={(expediente) => expediente.id}
             buscarEn={(expediente) => `${prestatario(expediente.prestamo)} ${expediente.prestamo?.sucursal ?? ''} ${expediente.accion ?? ''} ${expediente.resultado ?? ''} ${expediente.estado}`}
             filtros={[
@@ -143,13 +163,60 @@ export default function MoraPage() {
                   <td>{prestatario(expediente.prestamo)}</td>
                   <td>{expediente.prestamo?.sucursal ?? '—'}</td>
                   <td>{fecha(expediente.fechaEscalamiento)}</td>
-                  <td><span className="etiqueta">{expediente.estado}</span></td>
+                  <td>
+                    <span className="etiqueta">{expediente.estado}</span>
+                    {expediente.cierreSinRevisar && <> <span className="etiqueta">Cerrado sin revisar</span></>}
+                  </td>
                   <td>{expediente.accion ?? expediente.resultado ?? 'Sin gestión registrada'}</td>
+                  <td>
+                    {expediente.cierreSinRevisar ? (
+                      <>
+                        <small className="cartera-detalle">Se cerró al pagarse el préstamo{expediente.cerradoEn ? ` (${new Date(expediente.cerradoEn).toLocaleDateString('es-PE')})` : ''}</small>
+                        <button type="button" className="btn" onClick={() => setDecision({ expediente, accion: 'CONFIRMAR_CIERRE', motivo: '', error: null })}>Confirmar cierre</button>{' '}
+                        <button type="button" className="btn btn-secundario" onClick={() => setDecision({ expediente, accion: 'REABRIR', motivo: '', error: null })}>Reabrir</button>
+                      </>
+                    ) : expediente.decisionRevision ? (
+                      <small className="cartera-detalle">
+                        {expediente.decisionRevision === 'CONFIRMAR_CIERRE' ? 'Cierre confirmado' : 'Reabierto'} tras revisión: {expediente.motivoRevision}
+                      </small>
+                    ) : '—'}
+                  </td>
                 </tr>
             )}
           />
         )}
       </div>
+
+      {decision && (
+        <Modal
+          className="dialogo-modal"
+          eyebrow="REVISIÓN DE EXPEDIENTE"
+          titulo={decision.accion === 'CONFIRMAR_CIERRE' ? 'Confirmar el cierre' : 'Reabrir el expediente'}
+          onCerrar={guardando ? undefined : () => setDecision(null)}
+          bloquearCierre={guardando}
+          busy={guardando}
+          acciones={(
+            <>
+              <button type="button" className="btn btn-secundario" disabled={guardando} onClick={() => setDecision(null)}>Cancelar</button>
+              <button type="button" className="btn" disabled={guardando || decision.motivo.trim().length < 5} onClick={decidir}>
+                {decision.accion === 'CONFIRMAR_CIERRE' ? 'Confirmar cierre' : 'Reabrir'}
+              </button>
+            </>
+          )}
+        >
+          <p>
+            {prestatario(decision.expediente.prestamo)}. Su préstamo ya está pagado.{' '}
+            {decision.accion === 'CONFIRMAR_CIERRE'
+              ? 'El expediente queda cerrado y revisado; el cliente puede volver a pedir un préstamo. El histórico se conserva.'
+              : 'El expediente vuelve a abrirse por tiempo indefinido y el cliente queda sin poder pedir un préstamo.'}
+          </p>
+          <label>
+            Motivo (mínimo 5 caracteres)
+            <input type="text" value={decision.motivo} maxLength={200} onChange={(e) => setDecision({ ...decision, motivo: e.target.value, error: null })} />
+          </label>
+          {decision.error && <div className="aviso aviso-error">{decision.error}</div>}
+        </Modal>
+      )}
     </section>
   )
 }
